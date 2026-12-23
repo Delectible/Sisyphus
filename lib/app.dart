@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'core/page_colour.dart';
 import 'core/ambience.dart';
 import 'core/expedition.dart';
 import 'core/laurels.dart';
@@ -73,6 +74,7 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
           darkTheme: buildTheme(Palette.dark),
           themeMode: widget.settings.theme,
           home: _home,
+          navigatorObservers: [routes],
           builder: (context, child) => Stack(
             children: [
               kIsWeb ? _PhoneWidth(child: child!) : child!,

@@ -1,11 +1,12 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/rendering.dart' hide Gradient;
 
 import '../core/laurels.dart';
+import '../core/plan.dart';
 import 'clock.dart';
 import 'kit.dart';
+import 'vase.dart';
 
 /// What the ascent painter needs besides the clock.
 class AscentState {
@@ -36,6 +37,11 @@ class AscentState {
 
   bool dark = false;
 
+  /// The whole session's plan and how far through it we are (0..1): the
+  /// far mountain is the plan, the sky the time of day.
+  Plan plan = Plan.standard;
+  double day = 0;
+
   /// The boulder's stone (a laurel reward).
   Skin skin = skins.first;
 
@@ -63,8 +69,9 @@ class AscentState {
   }
 }
 
-/// POV: Sisyphus's hands on the boulder, the slope rising to a ridge under
-/// a heavy sky.
+/// POV: Sisyphus's hands on the boulder, the slope rising to a ridge. Far
+/// off, the session's own mountain with a gold mark where you are; the sky
+/// goes from dawn to dusk as the session goes on. Flat, like a vase.
 class AscentPainter extends CustomPainter {
   AscentPainter(this.clock, this.state) : super(repaint: clock);
 
@@ -105,7 +112,7 @@ class AscentPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     final t = clock.t;
-    final dark = state.dark;
+    final night = state.dark;
     final w = size.width, h = size.height;
     final p = state.progress.clamp(0.0, 1.0);
     final kick = _shoveKick(t);
@@ -113,8 +120,10 @@ class AscentPainter extends CustomPainter {
     final slip = ds > 0 && ds < 2.5
         ? math.sin(math.min(ds / 0.4, 1) * math.pi / 2) * math.exp(-ds * 1.6)
         : 0.0;
+    final sky = Sky.at(state.day, night: night);
+    c.clipRect(Offset.zero & size);
 
-    // Lightning: now and then, a flash behind the ridge.
+    // Lightning: now and then, a gold bolt behind the ridge.
     final win = (t / 83).floor();
     final strikeAt = win * 83 + 20 + hash(win * 13) * 50;
     final since = t - strikeAt;
@@ -123,8 +132,8 @@ class AscentPainter extends CustomPainter {
         ? math.exp(-since * 6) + (since > 0.18 ? 0.6 * math.exp(-(since - 0.18) * 9) : 0)
         : 0.0;
 
-    // Camera bob with each step (and a jolt on a shove / slip). Standing
-    // still, only slow breathing.
+    // Camera bob with each step (a jolt on a shove / slip). Standing still,
+    // only slow breathing.
     state.advance(t);
     final m = state.walkT;
     final rest = 1 - state.motion;
@@ -136,132 +145,109 @@ class AscentPainter extends CustomPainter {
       step * 3.5 * state.motion + breathe * 2.5 - kick * 6 + slip * 14,
     );
     final full = Rect.fromLTWH(-10, -20, w + 20, h + 40);
+    final horizonY = h * 0.345;
 
-    // Sky: heavy, brightening a touch near the top of the climb.
-    final skyTop = dark ? const Color(0xFF0E1017) : const Color(0xFF555C68);
-    final skyLow = dark ? const Color(0xFF292B37) : const Color(0xFF9A9EA3);
-    final horizonY = h * 0.27;
-    vGradient(c, Rect.fromLTRB(full.left, full.top, full.right, h * 0.6), [
-      mix(skyTop, const Color(0xFF8C93A0), flash * 0.6 + p * 0.08),
-      mix(skyLow, const Color(0xFFD9D4C2), flash * 0.5 + p * 0.25),
-    ]);
-    if (dark) stars(c, Rect.fromLTWH(0, 0, w, horizonY), t, const Color(0x55FFFFFF), count: 22);
-
-    // The slope's geometry: rises toward the viewer; the ridge comes closer
-    // as we climb.
-    final ground = h * 0.95;
-    double yAt(double z) => horizonY + (ground - horizonY) / z;
-    double xAt(double x, double z) => w / 2 + x * (w * 0.32) / z;
-    final ridgeZ = 30 - 26 * smooth(p);
-    final ridgeY = yAt(ridgeZ);
-
-    // Light behind the ridge: the top is near.
-    glow(
+    final skyRect = Rect.fromLTRB(full.left, full.top, full.right, horizonY + 30);
+    // The sun crosses low, between the timer and the ridge.
+    final sunY = horizonY - h * 0.02 - h * 0.08 * math.sin(math.pi * state.day);
+    paintSky(
       c,
-      Offset(w / 2, ridgeY),
-      w * (0.6 + 0.4 * p),
-      fade(dark ? const Color(0xFF8C7DBA) : const Color(0xFFFFE2AE), 0.1 + 0.32 * smooth(p)),
+      skyRect,
+      sky,
+      t,
+      bodyAt: Offset(0.1 + 0.8 * state.day, (sunY - skyRect.top) / skyRect.height),
+      bodyR: w * 0.05,
     );
-
-    // Distant ranges, layered and hazy.
-    void range(double base, double amp, Color col, int seed, int n) {
-      final r = Path()..moveTo(full.left, h);
-      for (var i = 0; i <= n; i++) {
-        final x = full.left + full.width * i / n;
-        r.lineTo(x - full.width / n * 0.5, base - amp * (0.2 + 0.35 * hash(seed * 17 + i)));
-        r.lineTo(x, base - amp * (0.45 + 0.55 * hash(seed * 31 + i)));
-      }
-      r
-        ..lineTo(full.right, h)
-        ..close();
-      c.drawPath(r, fill(col));
-    }
-
-    final shrink = 1 - p * 0.4;
-    range(horizonY + 4, 46 * shrink, dark ? const Color(0xFF1C1E29) : const Color(0xFF858A93), 2, 6);
-    range(horizonY + 8, 30 * shrink, dark ? const Color(0xFF22242F) : const Color(0xFF777C84), 4, 9);
-
-    if (strikes && since > 0 && since < 0.35) {
-      _bolt(c, Offset(w * (0.15 + 0.7 * hash(win * 3)), 0), horizonY, win);
-    }
-
-    // Storm clouds drifting, dark underneath.
-    final cloudTop = dark ? const Color(0xFF2A2D3A) : const Color(0xFF6D7480);
-    final cloudBottom = dark ? const Color(0xFF12131A) : const Color(0xFF424852);
-    for (var i = 0; i < 7; i++) {
-      final speed = 4 + hash(i * 5) * 6;
-      final cw = w * (0.5 + 0.45 * hash(i * 9));
-      final x = ((hash(i * 3) * (w + cw) + t * speed) % (w + cw * 1.2)) - cw * 0.6;
-      final y = h * (0.0 + 0.22 * hash(i * 11));
-      final at = Offset(x, y);
-      c.drawPath(
-        cloud(at, cw, i + 2),
-        Paint()
-          ..shader = Gradient.linear(at - Offset(0, cw * 0.3), at + Offset(0, cw * 0.08), [
-            fade(cloudTop, 0.85),
-            fade(cloudBottom, 0.95),
-          ]),
+    if (flash > 0) {
+      c.drawRect(
+        Rect.fromLTRB(full.left, full.top, full.right, horizonY),
+        fill(fade(Vase.bone, flash * 0.22)),
       );
+    }
+
+    // Flat clouds drifting in the sky's middle band.
+    final cloudCol = mix(sky.mid, sky.top, 0.55);
+    for (var i = 0; i < 4; i++) {
+      final cw = w * (0.32 + 0.3 * hash(i * 9));
+      final x = ((hash(i * 3) * (w + cw) + t * (3 + 3 * hash(i * 5))) % (w + cw * 1.4)) - cw * 0.7;
+      final y = h * (0.07 + 0.2 * hash(i * 11));
+      final ch = cw * 0.09;
+      c.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(x, y, cw, ch), Radius.circular(ch / 2)),
+        fill(cloudCol),
+      );
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x + cw * 0.18, y - ch * 0.7, cw * 0.5, ch),
+          Radius.circular(ch / 2),
+        ),
+        fill(cloudCol),
+      );
+    }
+
+    // The session's mountain, far off, with a gold mark where you are.
+    {
+      final footX = w * 0.1, summitX = w * 0.72, base = horizonY + 6, peak = horizonY - h * 0.11;
+      final prof = state.plan.profile(48);
+      c.drawPath(
+        planMountain(prof, footX: footX, summitX: summitX, baseY: base, peakY: peak, backX: w * 0.96),
+        fill(sky.far),
+      );
+      final at = planPoint(state.plan, state.day, footX: footX, summitX: summitX, baseY: base, peakY: peak);
+      c.drawCircle(at, 4.5, fill(Vase.gold));
+      c.drawCircle(at, 8, stroke(fade(Vase.gold, 0.5), 1.2));
     }
 
     // Ravens circling far off.
     for (var i = 0; i < 3; i++) {
       final a = t * (0.18 + 0.05 * i) + i * 2.1;
-      final rx = w * (0.18 + 0.05 * i), ry = h * 0.03;
-      final bx = w * (0.62 - 0.08 * i) + math.cos(a) * rx;
-      final by = horizonY - h * (0.1 + 0.03 * i) + math.sin(a) * ry;
+      final bx = w * (0.62 - 0.08 * i) + math.cos(a) * w * (0.18 + 0.05 * i);
+      final by = horizonY - h * (0.07 + 0.02 * i) + math.sin(a) * h * 0.015;
       final flap = math.sin(t * 5 + i * 1.7) * 2.2;
       final bs = 5.5 - i * 0.8;
       c.drawPath(
         Path()
           ..moveTo(bx - bs, by - flap)
-          ..quadraticBezierTo(bx - bs * 0.4, by - bs * 0.35, bx, by)
-          ..quadraticBezierTo(bx + bs * 0.4, by - bs * 0.35, bx + bs, by - flap),
-        stroke(dark ? const Color(0xCC07080C) : const Color(0xCC2A2D33), 1.5),
+          ..lineTo(bx, by)
+          ..lineTo(bx + bs, by - flap),
+        stroke(sky.figure, 1.6),
       );
     }
-    if (flash > 0) c.drawRect(full, fill(fade(const Color(0xFFE8ECFF), flash * 0.18)));
+    if (strikes && since > 0 && since < 0.35) {
+      _bolt(c, Offset(w * (0.15 + 0.7 * hash(win * 3)), 0), horizonY - h * 0.05, win);
+    }
 
-    // Crags flanking the far end of the path.
-    final cliffCol = dark ? const Color(0xFF1A1B22) : const Color(0xFF615D57);
-    final cliffLit = dark ? const Color(0xFF2B2D3B) : const Color(0xFF8A847A);
+    // The slope's geometry: rises toward the viewer; the ridge comes
+    // closer as we climb.
+    final ground = h * 0.95;
+    double yAt(double z) => horizonY + (ground - horizonY) / z;
+    double xAt(double x, double z) => w / 2 + x * (w * 0.32) / z;
+    final ridgeZ = 30 - 26 * smooth(p);
+    final ridgeY = yAt(ridgeZ);
+    final slope = sky.figure;
+    final incise = night ? fade(Vase.ink, 0.55) : fade(sky.low, 0.3);
+
+    // Crags flanking the far end of the path (a step lighter than the
+    // slope, so they read).
+    final crag = mix(slope, sky.far, 0.45);
     for (final side in [-1.0, 1.0]) {
       final base = ridgeY + 8;
       final x0 = side < 0 ? full.left : full.right;
       final reach = w * (0.34 + 0.08 * p);
       final height = h * (0.05 + 0.05 * smooth(p));
-      final pts = <Offset>[Offset(x0, base + h * 0.03)];
+      final path = Path()..moveTo(x0, base + h * 0.03);
       for (var k = 0; k <= 7; k++) {
         final f = k / 7;
         final hgt = height * (1 - f * f) * (0.55 + 0.45 * hash(k * 13 + (side < 0 ? 1 : 2)));
-        pts.add(Offset(x0 - side * reach * f, base - hgt));
+        path.lineTo(x0 - side * reach * f, base - hgt);
       }
-      pts.add(Offset(x0 - side * reach, base + 2));
-      final crag = Path()..moveTo(pts.first.dx, pts.first.dy);
-      for (final q in pts.skip(1)) {
-        crag.lineTo(q.dx, q.dy);
-      }
-      crag.close();
-      c.drawPath(crag, fill(cliffCol));
-      // Lit facets on the side facing the path, and cracks.
-      for (var k = 1; k < 7; k += 2) {
-        final a0 = pts[k], a1 = pts[k + 1];
-        c.drawPath(
-          Path()
-            ..moveTo(a0.dx, a0.dy)
-            ..lineTo(a1.dx, a1.dy)
-            ..lineTo(a1.dx + side * 3, base)
-            ..lineTo(a0.dx - side * 6, base)
-            ..close(),
-          fill(fade(cliffLit, 0.55)),
-        );
-        c.drawLine(a0, Offset(a0.dx - side * 4, base), stroke(fade(const Color(0xFF000000), 0.25), 1));
-      }
+      path
+        ..lineTo(x0 - side * reach, base + 2)
+        ..close();
+      c.drawPath(path, fill(crag));
     }
 
-    // The slope.
-    final slopeFar = dark ? const Color(0xFF3A3A40) : const Color(0xFF948C7D);
-    final slopeNear = dark ? const Color(0xFF15151A) : const Color(0xFF453F37);
+    // The slope: one flat field of glaze.
     final ridge = Path()..moveTo(full.left, ridgeY + 8);
     for (var i = 0; i <= 12; i++) {
       ridge.lineTo(full.left + full.width * i / 12, ridgeY + (hash(i * 3 + 7) - 0.5) * 10);
@@ -270,40 +256,35 @@ class AscentPainter extends CustomPainter {
       ..lineTo(full.right, full.bottom)
       ..lineTo(full.left, full.bottom)
       ..close();
-    c.drawPath(
-      ridge,
-      Paint()
-        ..shader = Gradient.linear(Offset(0, ridgeY), Offset(0, h), [mix(slopeFar, skyLow, 0.25), slopeNear]),
-    );
-    // The path: worn smooth by the stone, forever.
-    final pathCol = dark ? const Color(0xFF26262C) : const Color(0xFF5E574C);
-    final track = Path()
-      ..moveTo(xAt(-0.25, ridgeZ), ridgeY + 2)
-      ..lineTo(xAt(0.25, ridgeZ), ridgeY + 2)
-      ..lineTo(xAt(1.25, 0.9), yAt(0.9))
-      ..lineTo(xAt(-1.25, 0.9), yAt(0.9))
-      ..close();
-    c.drawPath(
-      track,
-      Paint()
-        ..shader = Gradient.linear(Offset(0, ridgeY), Offset(0, h), [
-          fade(pathCol, 0.15),
-          fade(pathCol, 0.55),
-        ]),
-    );
+    c.drawPath(ridge, fill(slope));
+
+    // Incised lines: the path's edges, and contour lines coming toward us.
+    final walked = this.walked(t);
     for (final edge in [-1.0, 1.0]) {
-      final berm = Path()
-        ..moveTo(xAt(edge * 0.27, ridgeZ), ridgeY + 2)
-        ..lineTo(xAt(edge * 1.3, 0.9), yAt(0.9));
-      c.drawPath(berm, stroke(fade(dark ? const Color(0xFF4A4A52) : const Color(0xFFA59C8B), 0.5), 2.2));
+      c.drawLine(
+        Offset(xAt(edge * 0.27, ridgeZ), ridgeY + 2),
+        Offset(xAt(edge * 1.3, 0.9), yAt(0.9)),
+        stroke(incise, 1.4),
+      );
+    }
+    for (var k = 0; k < 16; k++) {
+      final z = 0.9 + ((k * 1.1 - walked) % 17.6 + 17.6) % 17.6;
+      if (z > ridgeZ) continue;
+      final y = yAt(z);
+      final half = 1.25 / z * (w * 0.32) * (0.6 + 0.3 * hash(k * 5));
+      c.drawLine(
+        Offset(w / 2 - half, y),
+        Offset(w / 2 + half, y),
+        stroke(fade(incise, 0.6), math.max(0.8, 2.2 / z)),
+      );
     }
 
     // Ridge-top markers: a dead tree and a cairn, nearer as we climb.
     {
       final sc = (6 / ridgeZ).clamp(0.2, 1.4);
-      final ink = dark ? const Color(0xFF0D0E12) : const Color(0xFF3A3632);
       final tx = xAt(4.2, ridgeZ), ty = ridgeY + 3;
       final trunkH = h * 0.11 * sc;
+      final ink = crag;
       c.drawPath(taper(Offset(tx, ty), Offset(tx - trunkH * 0.1, ty - trunkH), 7 * sc, 2.5 * sc), fill(ink));
       for (final (f, ang, len) in [(0.55, -0.9, 0.45), (0.7, 0.7, 0.4), (0.85, -0.4, 0.3), (0.4, 1.1, 0.3)]) {
         final from = Offset(tx - trunkH * 0.1 * f, ty - trunkH * f);
@@ -324,55 +305,34 @@ class AscentPainter extends CustomPainter {
       }
     }
 
-    // Mist lying along the ridge.
-    final mist = dark ? const Color(0xFF3A3D4C) : const Color(0xFFC9C8C0);
-    final mistRect = Rect.fromLTRB(full.left, ridgeY - h * 0.03, full.right, ridgeY + h * 0.05);
-    c.drawRect(
-      mistRect,
-      Paint()
-        ..shader = Gradient.linear(
-          mistRect.topCenter,
-          mistRect.bottomCenter,
-          [fade(mist, 0), fade(mist, 0.28 + 0.06 * math.sin(t * 0.3)), fade(mist, 0)],
-          const [0, 0.45, 1],
-        ),
-    );
-
-    // Stones, tufts, thistles, bones, shards and cracks, coming toward us.
-    final walked = this.walked(t);
+    // Stones, tufts, shards and bones, coming toward us: flat shapes with
+    // incised edges.
     final (bc, br) = boulderAt(size);
     final contactY = bc.dy + br * 0.92;
     final items = <(double z, double x, int i)>[];
     const depth = 14.0;
-    for (var i = 0; i < 120; i++) {
+    for (var i = 0; i < 90; i++) {
       final z = 0.85 + ((hash(i * 17) * depth - walked) % depth + depth) % depth;
       if (z > ridgeZ) continue;
       final big = hash(i * 59) < 0.12;
-      // Big rocks keep to the sides of the path.
       final x = big
           ? (hash(i * 23) < 0.5 ? -1.0 : 1.0) * (2.2 + hash(i * 61) * 2.5)
           : (hash(i * 23) - 0.5) * 8;
       items.add((z, x, i));
     }
     items.sort((a, b) => b.$1.compareTo(a.$1));
-    final rockCol = dark ? const Color(0xFF55545A) : const Color(0xFF7A7266);
-    final rockLit = dark ? const Color(0xFF7C7B86) : const Color(0xFFB6AD9C);
+    final stone = mix(slope, sky.low, night ? 0.25 : 0.2);
+    final lineCol = night ? Vase.ink : sky.low;
     void drawItem((double, double, int) it) {
       final (z, x, i) = it;
       final y = yAt(z);
       final sx = xAt(x, z);
       final s = (w * 0.05) / z;
-      final fog = ((z - 1) / ridgeZ).clamp(0.0, 1.0);
       final big = hash(i * 59) < 0.12;
       final kind = hash(i * 41);
-      Color fogged(Color col) => mix(col, slopeFar, fog * 0.7);
+      final lw = math.max(0.7, s * 0.1);
       if (big) {
-        // A large boulder by the path, with a lit top and a crack.
         final r = s * (2.2 + 1.6 * hash(i * 67));
-        c.drawOval(
-          Rect.fromCenter(center: Offset(sx, y), width: r * 2.6, height: r * 0.5),
-          fill(fade(const Color(0xFF000000), 0.3)),
-        );
         final rock = Path()
           ..moveTo(sx - r * 1.2, y)
           ..lineTo(sx - r * 1.0, y - r * 0.8)
@@ -381,106 +341,45 @@ class AscentPainter extends CustomPainter {
           ..lineTo(sx + r * 1.2, y - r * 0.4)
           ..lineTo(sx + r * 1.15, y)
           ..close();
-        c.drawPath(rock, fill(fogged(rockCol)));
+        c.drawPath(rock, fill(stone));
         c.drawPath(
           Path()
-            ..moveTo(sx - r * 1.0, y - r * 0.8)
-            ..lineTo(sx - r * 0.3, y - r * 1.25)
-            ..lineTo(sx + r * 0.6, y - r * 1.1)
-            ..lineTo(sx + r * 0.2, y - r * 0.7)
-            ..lineTo(sx - r * 0.6, y - r * 0.65)
+            ..moveTo(sx + r * 0.6, y - r * 1.1)
+            ..lineTo(sx + r * 1.2, y - r * 0.4)
+            ..lineTo(sx + r * 1.15, y)
+            ..lineTo(sx + r * 0.3, y)
             ..close(),
-          fill(fogged(rockLit)),
+          fill(slope),
         );
-        c.drawLine(
-          Offset(sx + r * 0.2, y - r * 0.7),
-          Offset(sx + r * 0.35, y),
-          stroke(fade(const Color(0xFF000000), 0.3), math.max(0.8, s * 0.1)),
-        );
-        // Moss on the shadow side.
-        c.drawOval(
-          Rect.fromCenter(center: Offset(sx + r * 0.7, y - r * 0.25), width: r * 0.7, height: r * 0.3),
-          fill(fade(fogged(dark ? const Color(0xFF3A4430) : const Color(0xFF6F7A45)), 0.7)),
-        );
-      } else if (kind < 0.36) {
-        c.drawOval(
-          Rect.fromCenter(center: Offset(sx, y + s * 0.15), width: s * 2.3, height: s * 0.5),
-          fill(fade(const Color(0xFF000000), 0.25)),
-        );
-        c.drawOval(
-          Rect.fromCenter(center: Offset(sx, y - s * 0.2), width: s * 2, height: s * 1.1),
-          fill(fogged(rockCol)),
-        );
-        c.drawOval(
-          Rect.fromCenter(center: Offset(sx - s * 0.3, y - s * 0.45), width: s * 0.8, height: s * 0.35),
-          fill(fade(const Color(0xFFFFFFFF), dark ? 0.06 : 0.14)),
-        );
-      } else if (kind < 0.62) {
-        final col = fogged(dark ? const Color(0xFF3C4232) : const Color(0xFF6F6A45));
+        c.drawPath(rock, stroke(fade(lineCol, 0.55), lw));
+      } else if (kind < 0.4) {
+        final rr = Rect.fromCenter(center: Offset(sx, y - s * 0.2), width: s * 2, height: s * 1.1);
+        c.drawOval(rr, fill(stone));
+        c.drawOval(rr, stroke(fade(lineCol, 0.4), lw));
+      } else if (kind < 0.66) {
         final sway = math.sin(t * 1.3 + i) * s * 0.25;
         for (var k = -2; k <= 2; k++) {
           c.drawLine(
             Offset(sx + k * s * 0.2, y),
             Offset(sx + k * s * 0.45 + sway, y - s * (1.4 - k.abs() * 0.25)),
-            stroke(col, math.max(0.8, s * 0.12)),
+            stroke(fade(lineCol, 0.6), math.max(0.8, s * 0.12)),
           );
         }
-      } else if (kind < 0.72) {
-        // Thistle: stalk, spiky leaves, a purple head nodding in the wind.
-        final sway = math.sin(t * 1.1 + i) * s * 0.3;
-        final head = Offset(sx + sway, y - s * 2.2);
-        final stalk = fogged(dark ? const Color(0xFF3B4436) : const Color(0xFF66704A));
-        c.drawLine(Offset(sx, y), head, stroke(stalk, math.max(0.8, s * 0.12)));
-        c.drawLine(
-          Offset(sx, y - s * 0.8),
-          Offset(sx - s * 0.6, y - s * 1.1),
-          stroke(stalk, math.max(0.6, s * 0.1)),
-        );
-        c.drawLine(
-          Offset(sx, y - s * 1.2),
-          Offset(sx + s * 0.6, y - s * 1.5),
-          stroke(stalk, math.max(0.6, s * 0.1)),
-        );
-        c.drawCircle(head, s * 0.35, fill(stalk));
-        c.drawCircle(
-          head - Offset(0, s * 0.3),
-          s * 0.3,
-          fill(fogged(dark ? const Color(0xFF6A4C7A) : const Color(0xFF9B6BB0))),
-        );
       } else if (kind < 0.8) {
-        // A shard of an old amphora.
-        final shard = fogged(dark ? const Color(0xFF6E3E2C) : const Color(0xFFB0603F));
-        c.drawArc(
-          Rect.fromCenter(center: Offset(sx, y), width: s * 1.8, height: s * 1.1),
-          3.4,
-          1.8,
-          true,
-          fill(shard),
-        );
-        c.drawArc(
-          Rect.fromCenter(center: Offset(sx, y), width: s * 1.8, height: s * 1.1),
-          3.6,
-          1.2,
-          false,
-          stroke(fade(const Color(0xFF1E1714), 0.6), math.max(0.6, s * 0.08)),
-        );
+        // A shard of an old pot, terracotta with a black band.
+        final r = Rect.fromCenter(center: Offset(sx, y), width: s * 1.8, height: s * 1.1);
+        c.drawArc(r, 3.4, 1.8, true, fill(night ? Vase.clayLight : Vase.clay));
+        c.drawArc(r.deflate(s * 0.18), 3.6, 1.2, false, stroke(Vase.ink, math.max(0.6, s * 0.12)));
       } else if (kind < 0.86) {
-        // Bleached bone.
-        final bone = fogged(dark ? const Color(0xFF9C9A92) : const Color(0xFFE6DFCC));
         final a = Offset(sx - s * 0.8, y), b = Offset(sx + s * 0.8, y - s * 0.2);
-        c.drawLine(a, b, stroke(bone, math.max(0.8, s * 0.22)));
-        c.drawCircle(a, s * 0.2, fill(bone));
-        c.drawCircle(b, s * 0.2, fill(bone));
+        c.drawLine(a, b, stroke(Vase.bone, math.max(0.8, s * 0.22)));
+        c.drawCircle(a, s * 0.2, fill(Vase.bone));
+        c.drawCircle(b, s * 0.2, fill(Vase.bone));
       } else {
         c.drawLine(
           Offset(sx - s * 1.5, y),
           Offset(sx + s * 1.2, y + s * 0.15),
-          stroke(fade(const Color(0xFF000000), 0.25), math.max(0.6, s * 0.08)),
-        );
-        c.drawLine(
-          Offset(sx + s * 0.2, y + s * 0.05),
-          Offset(sx + s * 0.6, y - s * 0.3),
-          stroke(fade(const Color(0xFF000000), 0.18), math.max(0.5, s * 0.06)),
+          stroke(fade(lineCol, 0.4), lw),
         );
       }
     }
@@ -489,81 +388,55 @@ class AscentPainter extends CustomPainter {
       if (yAt(it.$1) < contactY) drawItem(it);
     }
 
-    // Shadow under the boulder.
+    // A hard shadow under the boulder.
     c.drawOval(
-      Rect.fromCenter(center: Offset(bc.dx, contactY), width: br * 2.2, height: br * 0.5),
-      Paint()
-        ..shader = Gradient.radial(Offset(bc.dx, contactY), br * 1.1, [
-          fade(const Color(0xFF000000), 0.5),
-          fade(const Color(0xFF000000), 0),
-        ]),
+      Rect.fromCenter(center: Offset(bc.dx + br * 0.15, contactY), width: br * 2.1, height: br * 0.34),
+      fill(night ? fade(Vase.ink, 0.5) : const Color(0xFF0C0908)),
     );
-    // The boulder.
     final rollR = walked / (br / (w * 0.32)) * 0.9;
-    skinnedBoulder(
+    flatBoulder(
       c,
       bc + Offset(0, -kick * 4),
       br,
-      dark ? state.skin.night : state.skin,
+      state.skin,
       roll: rollR,
       spin: math.sin(t * 0.3) * 0.05,
-      light: const Offset(-0.35, -0.75),
+      light: Offset(-0.8 + 1.6 * state.day, -0.6),
     );
-    if (flash > 0) {
-      c.drawCircle(bc, br, fill(fade(const Color(0xFFDDE4FF), flash * 0.12)));
-    }
+    if (flash > 0) c.drawCircle(bc, br, fill(fade(Vase.bone, flash * 0.15)));
 
     for (final it in items) {
       if (yAt(it.$1) >= contactY) drawItem(it);
     }
 
-    // Weather: rain at night, wind-blown dust by day.
-    if (dark) {
-      final rain = stroke(const Color(0x22B8C4E0), 1);
-      for (var k = 0; k < 70; k++) {
+    // Weather: night rain, day dust; flat strokes.
+    if (night) {
+      final rain = stroke(fade(Vase.clayLight, 0.22), 1);
+      for (var k = 0; k < 50; k++) {
         final speed = 520 + 200 * hash(k * 3);
         final x = (hash(k * 7) * (w + 80) + t * 60) % (w + 80) - 40;
         final y = (hash(k * 11) * h + t * speed) % (h + 40) - 20;
         c.drawLine(Offset(x, y), Offset(x - 4, y + 14), rain);
       }
     } else {
-      for (var k = 0; k < 26; k++) {
+      for (var k = 0; k < 20; k++) {
         final x = (hash(k * 7) * (w + 60) + t * (30 + 25 * hash(k))) % (w + 60) - 30;
-        final y = h * (0.35 + 0.55 * hash(k * 13)) + math.sin(t * 0.8 + k) * 14;
-        c.drawCircle(
-          Offset(x, y),
-          0.8 + 1.4 * hash(k * 5),
-          fill(fade(const Color(0xFFE8DCC4), 0.25 + 0.2 * hash(k))),
-        );
+        final y = h * (0.45 + 0.5 * hash(k * 13)) + math.sin(t * 0.8 + k) * 14;
+        c.drawCircle(Offset(x, y), 0.8 + 1.2 * hash(k * 5), fill(fade(Vase.bone, 0.3 + 0.2 * hash(k))));
       }
     }
 
     // The hands.
     final push = kick * 0.08 - slip * 0.1;
-    final skin = dark ? const Color(0xFF9A6E54) : const Color(0xFFC88C64);
-    final skinLit = dark ? const Color(0xFFB98A6C) : const Color(0xFFE2AE86);
-    final skinDark = dark ? const Color(0xFF5E3F2E) : const Color(0xFF8D5A3D);
     for (final side in [-1, 1]) {
       final phase = (side < 0 ? step : -step) * state.motion + breathe * 0.5;
       final reach = 0.02 * phase + push;
       final palm = bc + Offset(side * br * 0.5, br * (0.32 - reach * 3));
       final elbow = Offset(w / 2 + side * w * 0.52, h * 1.08);
-      _arm(c, elbow, palm, side, w, skin, skinLit, skinDark, dark, br);
+      _arm(c, elbow, palm, side, w, night);
     }
 
     c.restore();
-
-    // Vignette: closes in during the climb.
-    c.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = Gradient.radial(
-          Offset(w / 2, h * 0.5),
-          math.max(w, h) * 0.75,
-          [fade(const Color(0xFF000000), 0), fade(const Color(0xFF000000), dark ? 0.6 : 0.42)],
-          [0.55, 1],
-        ),
-    );
   }
 
   void _bolt(Canvas c, Offset top, double bottom, int seed) {
@@ -576,74 +449,38 @@ class AscentPainter extends CustomPainter {
       path.lineTo(x, y);
       i++;
     }
-    c.drawPath(path, stroke(fade(const Color(0xFFE9EEFF), 0.35), 6));
-    c.drawPath(path, stroke(const Color(0xFFF7F8FF), 1.8));
+    c.drawPath(path, stroke(Vase.gold, 4.5)..strokeJoin = StrokeJoin.miter);
+    c.drawPath(path, stroke(Vase.bone, 1.4));
   }
 
-  void _arm(
-    Canvas c,
-    Offset elbow,
-    Offset palm,
-    int side,
-    double w,
-    Color skin,
-    Color lit,
-    Color dark2,
-    bool night,
-    double br,
-  ) {
+  /// A forearm and hand: flat skin, a hard-edged shadow down one side, a
+  /// black bracer with a gold band, everything outlined in ink.
+  void _arm(Canvas c, Offset elbow, Offset palm, int side, double w, bool night) {
+    const skin = Color(0xFFD69A6E), shade = Color(0xFFAD6E47), ink = Vase.ink;
     final dir = palm - elbow;
-    final len = dir.distance;
-    final u = dir / len;
+    final u = dir / dir.distance;
     final n = Offset(-u.dy, u.dx) * side.toDouble();
     final wrist = palm - u * (w * 0.05);
-    // Contact shadow of the hand on the stone (light from the upper left).
-    c.drawOval(
-      Rect.fromCenter(
-        center: wrist + u * (w * 0.1) + Offset(w * 0.025, w * 0.02),
-        width: w * 0.2,
-        height: w * 0.2,
-      ),
-      Paint()
-        ..color = fade(const Color(0xFF000000), 0.3)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
-    );
-    // Forearm.
+    final line = stroke(ink, 2);
+    // Forearm, with its shadow side.
     final arm = taper(elbow, wrist, w * 0.24, w * 0.12);
-    c.drawPath(
-      arm,
-      Paint()
-        ..shader = Gradient.linear(
-          elbow + n * (w * 0.12),
-          elbow - n * (w * 0.12),
-          [lit, skin, dark2],
-          [0, 0.5, 1],
-        ),
-    );
-    c.drawPath(arm, stroke(fade(dark2, 0.8), 1.4));
-    // Leather bracer.
+    c.drawPath(arm, fill(skin));
+    c.save();
+    c.clipPath(arm);
+    c.drawPath(taper(elbow - n * (w * 0.08), wrist - n * (w * 0.04), w * 0.12, w * 0.06), fill(shade));
+    c.restore();
+    c.drawPath(arm, line);
+    // Bracer.
     final b0 = wrist - u * (w * 0.03), b1 = wrist - u * (w * 0.13);
     final bracer = taper(b1, b0, w * 0.155, w * 0.13);
-    final leather = night ? const Color(0xFF3E2A1E) : const Color(0xFF6A4328);
-    c.drawPath(
-      bracer,
-      Paint()
-        ..shader = Gradient.linear(
-          b1 + n * (w * 0.08),
-          b1 - n * (w * 0.08),
-          [mix(leather, const Color(0xFFFFFFFF), 0.18), leather, mix(leather, const Color(0xFF000000), 0.4)],
-          [0, 0.5, 1],
-        ),
-    );
-    for (var k = 1; k <= 3; k++) {
-      final m = Offset.lerp(b1, b0, k / 4)!;
-      c.drawLine(m + n * (w * 0.065), m - n * (w * 0.06), stroke(fade(const Color(0xFF000000), 0.3), 1.2));
-    }
-    // Back of the hand, fingers spread on the stone.
+    c.drawPath(bracer, fill(ink));
+    final mid = Offset.lerp(b1, b0, 0.5)!;
+    c.drawLine(mid + n * (w * 0.068), mid - n * (w * 0.068), stroke(Vase.gold, 2.2));
+    c.drawLine(b1 + n * (w * 0.074), b1 - n * (w * 0.074), stroke(fade(Vase.gold, 0.6), 1));
+    // Hand.
     c.save();
     c.translate(wrist.dx, wrist.dy);
     c.rotate(math.atan2(u.dy, u.dx) + math.pi / 2);
-    // Local: y negative = toward fingertips.
     final s = w * 0.0118;
     final hand = Path()
       ..moveTo(-5 * s, 0.5 * s)
@@ -652,45 +489,35 @@ class AscentPainter extends CustomPainter {
       ..cubicTo(8.2 * s, -6.5 * s, 7.4 * s, -2 * s, 5 * s, 0.5 * s)
       ..quadraticBezierTo(0, 1.6 * s, -5 * s, 0.5 * s)
       ..close();
-    final skinShader = Gradient.linear(
-      Offset(-8 * s * side, 0),
-      Offset(8 * s * side, 0),
-      [lit, skin, dark2],
-      [0, 0.55, 1],
-    );
-    // fingers: spread fan
     const fingers = [(-5.4, 7.6, -0.16), (-1.8, 9.0, -0.05), (1.8, 8.6, 0.05), (5.2, 6.8, 0.15)];
+    final fl = stroke(ink, 1.5);
     for (final f in fingers) {
       final base = Offset(f.$1 * s * side, -9 * s);
       final tip = base + Offset(math.sin(f.$3 * side) * f.$2 * s, -math.cos(f.$3) * f.$2 * s);
       final finger = taper(base, tip, 3.6 * s, 3.0 * s);
-      c.drawPath(finger, Paint()..shader = skinShader);
-      c.drawPath(finger, stroke(fade(dark2, 0.85), 1.1));
-      // knuckle crease
-      final mid = Offset.lerp(base, tip, 0.5)!;
-      c.drawLine(mid + const Offset(-1, 0) * s, mid + const Offset(1, 0) * s, stroke(fade(dark2, 0.5), 0.9));
-      // nail
-      final nail = Offset.lerp(base, tip, 0.86)!;
-      c.drawOval(
-        Rect.fromCenter(center: nail, width: 1.8 * s, height: 1.3 * s),
-        fill(fade(mix(lit, const Color(0xFFFFFFFF), 0.3), 0.5)),
-      );
+      c.drawPath(finger, fill(f.$1 * side > 3 ? shade : skin));
+      c.drawPath(finger, fl);
+      final crease = Offset.lerp(base, tip, 0.5)!;
+      c.drawLine(crease - Offset(s, 0), crease + Offset(s, 0), stroke(fade(ink, 0.6), 1));
     }
-    // thumb: toward the middle of the boulder
     final tb = Offset(-5.5 * s * side, -3 * s);
-    final tt = tb + Offset(-5.5 * s * side, -4.5 * s);
-    final thumb = taper(tb, tt, 4 * s, 3 * s);
-    c.drawPath(thumb, Paint()..shader = skinShader);
-    c.drawPath(thumb, stroke(fade(dark2, 0.85), 1.1));
-    c.drawPath(hand, Paint()..shader = skinShader);
-    c.drawPath(hand, stroke(fade(dark2, 0.85), 1.2));
-    // knuckles and tendons
+    final thumb = taper(tb, tb + Offset(-5.5 * s * side, -4.5 * s), 4 * s, 3 * s);
+    c.drawPath(thumb, fill(skin));
+    c.drawPath(thumb, fl);
+    c.drawPath(hand, fill(skin));
+    c.save();
+    c.clipPath(hand);
+    c.drawRect(
+      Rect.fromLTRB(side > 0 ? 2.5 * s : -9 * s, -12 * s, side > 0 ? 9 * s : -2.5 * s, 2 * s),
+      fill(shade),
+    );
+    c.restore();
+    c.drawPath(hand, stroke(ink, 1.8));
     for (final f in fingers) {
-      c.drawCircle(Offset(f.$1 * s * side, -8.6 * s), 1.1 * s, fill(fade(lit, 0.45)));
       c.drawLine(
-        Offset(f.$1 * s * side * 0.5, -1.5 * s),
-        Offset(f.$1 * s * side, -7.5 * s),
-        stroke(fade(dark2, 0.22), 0.9),
+        Offset(f.$1 * s * side * 0.5, -2.5 * s),
+        Offset(f.$1 * s * side * 0.9, -7 * s),
+        stroke(fade(ink, 0.35), 1),
       );
     }
     c.restore();

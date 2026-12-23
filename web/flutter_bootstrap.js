@@ -7,6 +7,10 @@ _flutter.loader.load({
   onEntrypointLoaded: async (engineInitializer) => {
     const runner = await engineInitializer.initializeEngine();
     await runner.runApp();
-    document.getElementById('load')?.remove();
+    // The painted first frame stays until Flutter has drawn over it.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById('ff')?.remove();
+      document.getElementById('ff-style')?.remove();
+    }));
   },
 });

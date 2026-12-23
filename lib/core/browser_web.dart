@@ -119,3 +119,22 @@ void windStop() {
   _source = null;
   _gain = null;
 }
+
+/// Tells the page around us (dingodigital.app, when it frames the app) the
+/// colour at the screen's edges, and sets the browser's own bar to match.
+void pageColour(String hex) {
+  try {
+    final meta = web.document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < meta.length; i++) {
+      (meta.item(i) as web.Element?)?.setAttribute('content', hex);
+    }
+    if (web.window.parent != web.window) {
+      web.window.parent?.postMessage(
+        {'type': 'page-colour', 'colour': hex}.jsify(),
+        'https://dingodigital.app'.toJS,
+      );
+    }
+  } catch (_) {
+    // Cross-origin quirks: the colour is a nicety.
+  }
+}

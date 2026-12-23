@@ -1,268 +1,673 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/format.dart';
+import '../core/laurels.dart';
+import '../core/page_colour.dart';
+import '../core/plan.dart';
 import '../core/scope.dart';
-import '../core/session.dart';
 import '../core/settings.dart';
+import '../core/stats.dart';
 import '../core/theme.dart';
-import '../scene/summit.dart';
+import '../scene/kit.dart';
+import '../scene/vase.dart';
 import '../widgets/common.dart';
 import 'climb_screen.dart';
 import 'laurels_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+/// Home is one painting: sky, sun, and the mountain of the next session,
+/// its outline the plan itself (a slope per climb, a ledge per rest, the
+/// summit where it ends). Sisyphus waits at its foot.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, RouteAware {
+  // The mountain eases from one plan's shape to the next.
+  late final _shape = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+  List<double> _from = Plan.standard.profile(HomeLayout.samples);
+  List<double> _to = Plan.standard.profile(HomeLayout.samples);
+
+  // Begin: the view closes in on Sisyphus, then the climb takes over.
+  late final _go = AnimationController(vsync: this, duration: const Duration(milliseconds: 760));
+  bool _going = false;
+
+  Settings? _settings;
+
+  Color _edge = Vase.clay;
+
+  @override
+  void didPopNext() => setPageColour(_edge);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) routes.subscribe(this, route);
+    final s = AppScope.of(context).settings;
+    if (_settings != s) {
+      _settings?.removeListener(_replan);
+      _settings = s..addListener(_replan);
+      _replan();
+    }
+  }
+
+  @override
+  void dispose() {
+    routes.unsubscribe(this);
+    _settings?.removeListener(_replan);
+    _shape.dispose();
+    _go.dispose();
+    super.dispose();
+  }
+
+  static Plan _plan(Settings s) => Plan.of(
+    focus: s.focus,
+    rest: s.rest,
+    climbs: s.climbs,
+    longMinutes: s.longRest ? s.longMinutes : 0,
+    longEvery: s.longEvery,
+  );
+
+  void _replan() {
+    final next = _plan(_settings!).profile(HomeLayout.samples);
+    if (_same(next, _to)) return;
+    _from = _lerp(_from, _to, Curves.easeInOutCubic.transform(_shape.value));
+    _to = next;
+    _shape.forward(from: 0);
+  }
+
+  static bool _same(List<double> a, List<double> b) {
+    for (var i = 0; i < a.length; i++) {
+      if ((a[i] - b[i]).abs() > 1e-6) return false;
+    }
+    return true;
+  }
+
+  static List<double> _lerp(List<double> a, List<double> b, double t) => [
+    for (var i = 0; i < a.length; i++) a[i] + (b[i] - a[i]) * t,
+  ];
+
+  Future<void> _begin() async {
+    if (_going) return;
+    final scope = AppScope.of(context);
+    unawaited(HapticFeedback.mediumImpact());
+    _going = true;
+    scope.expedition.begin();
+    await _go.forward(from: 0);
+    if (!mounted) return;
+    await Navigator.of(context).push(_fade(const ClimbScreen()));
+    _going = false;
+    _go.value = 0;
+  }
+
+  void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
 
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
-    final p = Palette.of(context);
-    final s = scope.settings;
+    final s = scope.settings, stats = scope.stats;
+    final night = Theme.of(context).brightness == Brightness.dark;
+    final sky = Sky.home(night: night);
+    final groundCol = night ? Vase.clay : Vase.ink;
+    final onGround = night ? Vase.ink : Vase.bone;
+    setPageColour(_edge = sky.edge);
     return Scaffold(
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([s, scope.stats]),
-          builder: (context, _) => LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: box.maxHeight - 28),
-                child: IntrinsicHeight(
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          _TopButton(
-                            icon: Icons.leaderboard_outlined,
-                            label: 'Stats',
-                            onTap: () => _push(context, const StatsScreen()),
-                          ),
-                          const Spacer(),
-                          _TopButton(
-                            icon: Icons.emoji_events_outlined,
-                            label: 'Laurels',
-                            onTap: () => _push(context, const LaurelsScreen()),
-                          ),
-                          const Spacer(),
-                          _TopButton(
-                            icon: Icons.tune,
-                            label: 'Settings',
-                            onTap: () => _push(context, const SettingsScreen()),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      Container(
-                        width: 172,
-                        height: 172,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(color: Color(0x33000000), blurRadius: 30, offset: Offset(0, 12)),
-                          ],
-                        ),
-                        child: CustomPaint(painter: MedallionPainter(dark: p.brightness == Brightness.dark)),
-                      ),
-                      const SizedBox(height: 18),
-                      GestureDetector(
-                        onLongPress: () {
-                          HapticFeedback.mediumImpact();
-                          ScaffoldMessenger.of(
-                            context,
-                          ).showSnackBar(const SnackBar(content: Text('Roll the stone. Rest. Roll again.')));
-                        },
-                        child: Text('SISYPHUS', style: Type.title(p.ink, size: 34, weight: FontWeight.w700)),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'One must imagine Sisyphus happy.',
-                        style: Type.title(
-                          p.muted,
-                          size: 14,
-                          weight: FontWeight.w400,
-                        ).copyWith(letterSpacing: 1.2),
-                      ),
-                      const SizedBox(height: 2),
-                      Text('Albert Camus', style: Type.text(p.muted.withValues(alpha: 0.7), size: 12)),
-                      const SizedBox(height: 14),
-                      KeyBand(color: p.line),
-                      const SizedBox(height: 14),
-                      _Presets(settings: s),
-                      const SizedBox(height: 10),
-                      _Labels(settings: s),
-                      const SizedBox(height: 12),
-                      Panel(
-                        padding: const EdgeInsets.fromLTRB(18, 6, 10, 6),
-                        child: Column(
-                          children: [
-                            _Stepper(
-                              label: 'Ascent',
-                              hint: 'focus',
-                              value: s.focus,
-                              unit: 'min',
-                              onChanged: (v) => s.focus = v,
-                              min: Settings.minFocus,
-                              max: Settings.maxFocus,
-                              step: (v, up) => up ? (v < 10 ? 1 : 5) : (v <= 10 ? 1 : 5),
-                            ),
-                            Divider(height: 1, color: p.line),
-                            _Stepper(
-                              label: 'Rest',
-                              hint: 'break',
-                              value: s.rest,
-                              unit: 'min',
-                              onChanged: (v) => s.rest = v,
-                              min: Settings.minRest,
-                              max: Settings.maxRest,
-                              step: (v, up) => up ? (v < 10 ? 1 : 5) : (v <= 10 ? 1 : 5),
-                            ),
-                            Divider(height: 1, color: p.line),
-                            _Stepper(
-                              label: 'Climbs',
-                              hint: 'rounds',
-                              value: s.climbs,
-                              unit: '',
-                              onChanged: (v) => s.climbs = v,
-                              min: Settings.minClimbs,
-                              max: Settings.maxClimbs,
-                              step: (v, up) => 1,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(_summary(s), style: Type.text(p.muted, size: 13.5), textAlign: TextAlign.center),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        child: PillButton(
-                          label: 'Begin the ascent',
-                          icon: Icons.landscape_outlined,
-                          onTap: () {
-                            scope.expedition.begin();
-                            Navigator.of(context).push(_fade(const ClimbScreen()));
-                          },
-                        ),
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: 18),
-                      if (scope.stats.sessions > 0)
-                        GestureDetector(
-                          onTap: () => _push(context, const StatsScreen()),
-                          child: Text(
-                            '${scope.stats.mountains} ${scope.stats.mountains == 1 ? 'mountain' : 'mountains'} climbed'
-                            '  ·  ${hours(scope.stats.focus)} h of focus',
-                            style: Type.label(p.muted, size: 11),
-                          ),
-                        ),
-                    ],
+      backgroundColor: groundCol,
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth, h = box.maxHeight;
+          final figure = Offset(
+            HomeLayout.figureLeft(w) + w * HomeLayout.figureW * 0.42,
+            h * HomeLayout.ground - w * 0.08,
+          );
+          return AnimatedBuilder(
+            animation: _go,
+            builder: (context, child) {
+              final g = Curves.easeInCubic.transform(_go.value);
+              final dawn = Sky.at(0, night: night).top;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform(
+                    transform: Matrix4.identity()
+                      ..translateByDouble(figure.dx, figure.dy, 0, 1)
+                      ..scaleByDouble(1 + 3.2 * g, 1 + 3.2 * g, 1, 1)
+                      ..translateByDouble(-figure.dx, -figure.dy, 0, 1),
+                    child: child,
                   ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  static String _summary(Settings s) {
-    final now = DateTime.now();
-    final plan = Session(
-      focusMinutes: s.focus,
-      restMinutes: s.rest,
-      climbs: s.climbs,
-      started: now,
-      longRestMinutes: s.longRest ? s.longMinutes : 0,
-      longEvery: s.longEvery,
-    );
-    final total = plan.plannedTotal;
-    return '${span(plan.plannedFocus)} of focus  ·  ${span(total)} in all  ·  summit at ${timeOfDay(now.add(total))}';
-  }
-
-  static void _push(BuildContext context, Widget w) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
-}
-
-Route<void> _fade(Widget w) => PageRouteBuilder<void>(
-  transitionDuration: const Duration(milliseconds: 700),
-  pageBuilder: (_, _, _) => w,
-  transitionsBuilder: (_, a, _, child) => FadeTransition(
-    opacity: CurvedAnimation(parent: a, curve: Curves.easeInOut),
-    child: child,
-  ),
-);
-
-class _TopButton extends StatelessWidget {
-  const _TopButton({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return TextButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 19, color: p.ink),
-      label: Text(label.toUpperCase(), style: Type.label(p.ink, size: 11)),
-    );
-  }
-}
-
-class _Presets extends StatelessWidget {
-  const _Presets({required this.settings});
-  final Settings settings;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    const presets = [('Classic', 25, 5), ('Deep', 50, 10), ('Brief', 15, 3)];
-    return Row(
-      children: [
-        for (final (name, f, r) in presets)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Builder(
-                builder: (context) {
-                  final on = settings.focus == f && settings.rest == r;
-                  return Material(
-                    color: on ? p.ink : Colors.transparent,
-                    shape: StadiumBorder(side: BorderSide(color: on ? p.ink : p.line)),
-                    child: InkWell(
-                      customBorder: const StadiumBorder(),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        settings.preset(f, r);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
+                  if (g > 0)
+                    IgnorePointer(
+                      child: ColoredBox(color: dawn.withValues(alpha: smooth((g - 0.35) / 0.65))),
+                    ),
+                ],
+              );
+            },
+            child: ListenableBuilder(
+              listenable: Listenable.merge([s, stats, _shape]),
+              builder: (context, _) {
+                final profile = _lerp(_from, _to, Curves.easeInOutCubic.transform(_shape.value));
+                final plan = _plan(s);
+                final summit = DateTime.now().add(Duration(minutes: plan.total.round()));
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        painter: HomePainter(
+                          profile: profile,
+                          sky: sky,
+                          ground: groundCol,
+                          skin: skinById(s.skin),
+                          range: [for (final r in stats.recent.take(6)) planOf(r)],
+                        ),
+                      ),
+                    ),
+                    // Summit: the time you'll be there.
+                    Positioned(
+                      right: w * (1 - HomeLayout.summitX) + 14,
+                      top: h * HomeLayout.peakY - 40,
+                      child: IgnorePointer(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(name.toUpperCase(), style: Type.label(on ? p.background : p.ink, size: 11)),
-                            const SizedBox(height: 2),
+                            Text('SUMMIT', style: Type.label(sky.text, size: 10.5)),
                             Text(
-                              '$f / $r',
-                              style: Type.text(on ? p.background.withValues(alpha: 0.7) : p.muted, size: 12),
+                              timeOfDay(summit),
+                              style: Type.number(sky.text, size: 17, weight: FontWeight.w600),
                             ),
                           ],
                         ),
                       ),
                     ),
-                  );
-                },
-              ),
+                    SafeArea(
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Row(
+                              children: [
+                                _TopButton(
+                                  icon: Icons.leaderboard_outlined,
+                                  label: 'Stats',
+                                  color: sky.text,
+                                  onTap: () => _push(const StatsScreen()),
+                                ),
+                                const Spacer(),
+                                _TopButton(
+                                  icon: Icons.emoji_events_outlined,
+                                  label: 'Laurels',
+                                  color: sky.text,
+                                  onTap: () => _push(const LaurelsScreen()),
+                                ),
+                                const Spacer(),
+                                _TopButton(
+                                  icon: Icons.tune,
+                                  label: 'Settings',
+                                  color: sky.text,
+                                  onTap: () => _push(const SettingsScreen()),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: h * 0.025),
+                          GestureDetector(
+                            onLongPress: () {
+                              HapticFeedback.mediumImpact();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Roll the stone. Rest. Roll again.')),
+                              );
+                            },
+                            child: Text(
+                              'SISYPHUS',
+                              style: Type.title(sky.text, size: 36, weight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'One must imagine Sisyphus happy.',
+                            style: Type.title(
+                              sky.text,
+                              size: 14,
+                              weight: FontWeight.w400,
+                            ).copyWith(letterSpacing: 1.2),
+                          ),
+                          const SizedBox(height: 1),
+                          Text('Albert Camus', style: Type.text(sky.text.withValues(alpha: 0.75), size: 12)),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: h * HomeLayout.ground,
+                      bottom: 0,
+                      child: SafeArea(
+                        top: false,
+                        child: _Foot(
+                          settings: s,
+                          stats: stats,
+                          plan: plan,
+                          ink: onGround,
+                          ground: groundCol,
+                          night: night,
+                          onBegin: _begin,
+                          onStats: () => _push(const StatsScreen()),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ),
-      ],
+          );
+        },
+      ),
     );
   }
+}
+
+/// The shape of a finished session, from what was saved about it.
+Plan planOf(SessionRecord r) => Plan.record(
+  focus: r.focus,
+  length: r.end.difference(r.start),
+  climbsDone: r.climbsDone,
+  climbsPlanned: r.climbsPlanned,
+  focusMinutes: r.focusMinutes,
+  restMinutes: r.restMinutes,
+);
+
+Route<void> _fade(Widget w) => PageRouteBuilder<void>(
+  transitionDuration: const Duration(milliseconds: 520),
+  reverseTransitionDuration: const Duration(milliseconds: 420),
+  pageBuilder: (_, _, _) => w,
+  transitionsBuilder: (_, a, _, child) => FadeTransition(
+    opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+    child: child,
+  ),
+);
+
+/// The home painting.
+class HomePainter extends CustomPainter {
+  HomePainter({
+    required this.profile,
+    required this.sky,
+    required this.ground,
+    required this.skin,
+    this.range = const [],
+  });
+
+  final List<double> profile;
+  final Sky sky;
+  final Color ground;
+  final Skin skin;
+
+  /// Past sessions, newest first: a faint range behind.
+  final List<Plan> range;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final w = size.width, h = size.height;
+    final groundY = h * HomeLayout.ground;
+    paintSky(
+      c,
+      Rect.fromLTWH(0, 0, w, groundY),
+      sky,
+      0,
+      bodyAt: const Offset(HomeLayout.sunX, HomeLayout.sunY / HomeLayout.ground),
+      bodyR: w * HomeLayout.sunR,
+      still: true,
+    );
+    // Your range, faint, behind the next mountain: oldest at the back.
+    final faint = mix(sky.low, sky.figure, 0.2);
+    for (var i = range.length - 1; i >= 0; i--) {
+      final p = range[i];
+      final mw = w * (0.24 + 0.05 * math.min(1, p.total / 180));
+      final x0 = w * (0.02 + 0.13 * i) + w * 0.05 * hash(i * 7);
+      final mh = h * (0.07 + 0.08 * math.min(1, p.total / 200));
+      c.drawPath(
+        planMountain(
+          p.profile(24, seed: i + 3),
+          footX: x0,
+          summitX: x0 + mw * 0.75,
+          baseY: groundY,
+          peakY: groundY - mh,
+          backX: x0 + mw,
+        ),
+        fill(mix(faint, sky.low, i / 8)),
+      );
+    }
+    // The next mountain.
+    final footX = w * HomeLayout.footX, summitX = w * HomeLayout.summitX, peakY = h * HomeLayout.peakY;
+    c.drawPath(
+      planMountain(
+        profile,
+        footX: footX,
+        summitX: summitX,
+        baseY: groundY,
+        peakY: peakY,
+        backX: w * HomeLayout.backX,
+      ),
+      fill(sky.figure),
+    );
+    inciseMountain(
+      c,
+      profile,
+      footX: footX,
+      summitX: summitX,
+      baseY: groundY,
+      peakY: peakY,
+      color: fade(sky.low, 0.5),
+    );
+    // A gold point at the summit.
+    c.drawCircle(Offset(summitX, peakY - 6), 3.6, fill(Vase.gold));
+    // The ground: the vase's dark foot.
+    c.drawRect(Rect.fromLTRB(0, groundY, w, h), fill(ground));
+    // Sisyphus and his stone at the foot.
+    final box = Rect.fromLTWH(
+      HomeLayout.figureLeft(w),
+      groundY - w * HomeLayout.figureW * 0.985,
+      w * HomeLayout.figureW,
+      w * HomeLayout.figureW,
+    );
+    paintShapes(c, pusher(), box, sky.figure, from: 1);
+    final u = box.width / 100;
+    flatBoulder(
+      c,
+      box.topLeft + Offset(81 * u, 68 * u),
+      30 * u,
+      skin,
+      outline: sky.night ? Vase.ink : Vase.ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant HomePainter old) =>
+      old.profile != profile || old.sky != sky || old.skin != skin || old.range.length != range.length;
+}
+
+class _TopButton extends StatelessWidget {
+  const _TopButton({required this.icon, required this.label, required this.onTap, required this.color});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onTap,
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      icon: Icon(icon, size: 19, color: color),
+      label: Text(label.toUpperCase(), style: Type.label(color, size: 11)),
+    );
+  }
+}
+
+/// The foot of the vase: the presets, the plan in one line, Begin.
+class _Foot extends StatelessWidget {
+  const _Foot({
+    required this.settings,
+    required this.stats,
+    required this.plan,
+    required this.ink,
+    required this.ground,
+    required this.night,
+    required this.onBegin,
+    required this.onStats,
+  });
+
+  final Settings settings;
+  final Stats stats;
+  final Plan plan;
+  final Color ink, ground;
+  final bool night;
+  final VoidCallback onBegin, onStats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = settings;
+    const presets = [('Classic', 25, 5), ('Deep', 50, 10), ('Brief', 15, 3)];
+    final line = [
+      '${s.focus} focus',
+      '${s.rest} rest',
+      '${s.climbs} ${s.climbs == 1 ? 'climb' : 'climbs'}',
+      ?s.label,
+    ].join('  ·  ');
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tight = box.maxHeight < 210;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Column(
+            children: [
+              SizedBox(height: tight ? 4 : 8),
+              KeyBand(color: ink.withValues(alpha: 0.35), height: 14, unit: 2.6),
+              SizedBox(height: tight ? 2 : 6),
+              Row(
+                children: [
+                  for (final (name, f, r) in presets)
+                    Expanded(
+                      child: _Preset(
+                        name: name,
+                        sub: '$f / $r',
+                        on: s.focus == f && s.rest == r,
+                        ink: ink,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          s.preset(f, r);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+              Semantics(
+                button: true,
+                label: 'Change the plan: $line',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => showPlanSheet(context),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            line,
+                            overflow: TextOverflow.ellipsis,
+                            style: Type.text(ink, size: 14.5, weight: FontWeight.w500),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(Icons.expand_more, size: 18, color: ink.withValues(alpha: 0.7)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                child: _BeginButton(night: night, onTap: onBegin),
+              ),
+              SizedBox(height: tight ? 4 : 10),
+              if (stats.sessions > 0)
+                GestureDetector(
+                  onTap: onStats,
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '${stats.mountains} ${stats.mountains == 1 ? 'mountain' : 'mountains'} climbed'
+                      '  ·  ${hours(stats.focus)} h of focus',
+                      style: Type.label(ink.withValues(alpha: 0.7), size: 10.5),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Preset extends StatelessWidget {
+  const _Preset({
+    required this.name,
+    required this.sub,
+    required this.on,
+    required this.ink,
+    required this.onTap,
+  });
+  final String name, sub;
+  final bool on;
+  final Color ink;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '$name, $sub',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              Text(name.toUpperCase(), style: Type.label(ink.withValues(alpha: on ? 1 : 0.6), size: 11.5)),
+              const SizedBox(height: 1),
+              Text(sub, style: Type.text(ink.withValues(alpha: on ? 0.85 : 0.5), size: 12)),
+              const SizedBox(height: 4),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                height: 2,
+                width: on ? 28 : 0,
+                color: Vase.gold,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BeginButton extends StatelessWidget {
+  const _BeginButton({required this.night, required this.onTap});
+  final bool night;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = night ? Vase.ink : Vase.clay;
+    final fg = night ? Vase.clayLight : Vase.ink;
+    return Material(
+      color: bg,
+      shape: const StadiumBorder(side: BorderSide(color: Vase.gold, width: 1.2)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.landscape_outlined, size: 18, color: fg),
+              const SizedBox(width: 10),
+              Text('BEGIN THE ASCENT', style: Type.label(fg, size: 14, weight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The exact numbers and the label, as a sheet over home.
+Future<void> showPlanSheet(BuildContext context) {
+  final s = AppScope.of(context).settings;
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => ListenableBuilder(
+      listenable: s,
+      builder: (context, _) {
+        final p = Palette.of(context);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 14, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('THE PLAN', style: Type.label(p.ink, size: 13)),
+                ),
+                _Stepper(
+                  label: 'Ascent',
+                  hint: 'focus',
+                  value: s.focus,
+                  unit: 'min',
+                  onChanged: (v) => s.focus = v,
+                  min: Settings.minFocus,
+                  max: Settings.maxFocus,
+                  step: (v, up) => up ? (v < 10 ? 1 : 5) : (v <= 10 ? 1 : 5),
+                ),
+                Divider(height: 1, color: p.line),
+                _Stepper(
+                  label: 'Rest',
+                  hint: 'break',
+                  value: s.rest,
+                  unit: 'min',
+                  onChanged: (v) => s.rest = v,
+                  min: Settings.minRest,
+                  max: Settings.maxRest,
+                  step: (v, up) => up ? (v < 10 ? 1 : 5) : (v <= 10 ? 1 : 5),
+                ),
+                Divider(height: 1, color: p.line),
+                _Stepper(
+                  label: 'Climbs',
+                  hint: 'rounds',
+                  value: s.climbs,
+                  unit: '',
+                  onChanged: (v) => s.climbs = v,
+                  min: Settings.minClimbs,
+                  max: Settings.maxClimbs,
+                  step: (v, up) => 1,
+                ),
+                const SizedBox(height: 14),
+                _Labels(settings: s),
+                const SizedBox(height: 10),
+                Text(
+                  s.longRest
+                      ? 'A ${s.longMinutes} min long rest after every ${s.longEvery} climbs (Settings).'
+                      : 'Long rests are in Settings.',
+                  style: Type.text(p.muted, size: 12.5),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _Stepper extends StatelessWidget {
@@ -300,8 +705,9 @@ class _Stepper extends StatelessWidget {
           ),
           _RoundButton(
             icon: Icons.remove,
+            label: 'Less $label',
             enabled: value > min,
-            onStep: () => onChanged(value - step(value, false)),
+            onStep: () => onChanged(math.max(min, value - step(value, false))),
           ),
           SizedBox(
             width: 78,
@@ -314,8 +720,9 @@ class _Stepper extends StatelessWidget {
           ),
           _RoundButton(
             icon: Icons.add,
+            label: 'More $label',
             enabled: value < max,
-            onStep: () => onChanged(value + step(value, true)),
+            onStep: () => onChanged(math.min(max, value + step(value, true))),
           ),
         ],
       ),
@@ -325,8 +732,9 @@ class _Stepper extends StatelessWidget {
 
 /// +/- that repeats while held.
 class _RoundButton extends StatefulWidget {
-  const _RoundButton({required this.icon, required this.enabled, required this.onStep});
+  const _RoundButton({required this.icon, required this.label, required this.enabled, required this.onStep});
   final IconData icon;
+  final String label;
   final bool enabled;
   final VoidCallback onStep;
 
@@ -351,35 +759,39 @@ class _RoundButtonState extends State<_RoundButton> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return GestureDetector(
-      onTap: widget.enabled
-          ? () {
-              HapticFeedback.selectionClick();
-              widget.onStep();
-            }
-          : null,
-      onLongPressStart: widget.enabled
-          ? (_) => _repeat = Timer.periodic(const Duration(milliseconds: 110), (_) {
-              if (!mounted) return _stop();
-              widget.onStep();
-            })
-          : null,
-      onLongPressEnd: (_) => _stop(),
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: widget.enabled ? p.line : p.line.withValues(alpha: 0.4)),
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: GestureDetector(
+        onTap: widget.enabled
+            ? () {
+                HapticFeedback.selectionClick();
+                widget.onStep();
+              }
+            : null,
+        onLongPressStart: widget.enabled
+            ? (_) => _repeat = Timer.periodic(const Duration(milliseconds: 110), (_) {
+                if (!mounted) return _stop();
+                widget.onStep();
+              })
+            : null,
+        onLongPressEnd: (_) => _stop(),
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: widget.enabled ? p.ink.withValues(alpha: 0.4) : p.line),
+          ),
+          child: Icon(widget.icon, size: 20, color: widget.enabled ? p.ink : p.muted.withValues(alpha: 0.4)),
         ),
-        child: Icon(widget.icon, size: 20, color: widget.enabled ? p.ink : p.muted.withValues(alpha: 0.4)),
       ),
     );
   }
 }
 
-/// What the next session is for: a row of label chips (tap to pick, long
-/// press to remove, + to add).
+/// What the next session is for: label chips (tap to pick, long press to
+/// remove, + to add).
 class _Labels extends StatelessWidget {
   const _Labels({required this.settings});
   final Settings settings;
@@ -427,10 +839,10 @@ class _Labels extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     Widget chip(String text, bool on, VoidCallback onTap, {VoidCallback? onLong, IconData? icon}) => Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 8, bottom: 8),
       child: Material(
-        color: on ? p.olive : Colors.transparent,
-        shape: StadiumBorder(side: BorderSide(color: on ? p.olive : p.line)),
+        color: on ? p.ink : Colors.transparent,
+        shape: StadiumBorder(side: BorderSide(color: on ? p.ink : p.line)),
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: () {
@@ -438,45 +850,44 @@ class _Labels extends StatelessWidget {
             onTap();
           },
           onLongPress: onLong,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) Icon(icon, size: 15, color: on ? p.background : p.muted),
-                if (icon != null && text.isNotEmpty) const SizedBox(width: 4),
-                if (text.isNotEmpty)
-                  Text(
-                    text,
-                    style: Type.text(on ? p.background : p.ink, size: 13.5, weight: FontWeight.w500),
-                  ),
-              ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) Icon(icon, size: 16, color: on ? p.background : p.muted),
+                  if (text.isNotEmpty)
+                    Text(
+                      text,
+                      style: Type.text(on ? p.background : p.ink, size: 14, weight: FontWeight.w500),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
-    return SizedBox(
-      height: 36,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4, right: 10),
-              child: Text('FOR', style: Type.label(p.muted, size: 10.5)),
-            ),
-          ),
-          for (final l in settings.labels)
-            chip(
-              l,
-              settings.label == l,
-              () => settings.label = settings.label == l ? null : l,
-              onLong: () => _remove(context, l),
-            ),
-          chip('', false, () => _add(context), icon: Icons.add),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('FOR', style: Type.label(p.muted, size: 10.5)),
+        const SizedBox(height: 8),
+        Wrap(
+          children: [
+            for (final l in settings.labels)
+              chip(
+                l,
+                settings.label == l,
+                () => settings.label = settings.label == l ? null : l,
+                onLong: () => _remove(context, l),
+              ),
+            chip('', false, () => _add(context), icon: Icons.add),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -30,10 +30,20 @@ don't keep (CI does the same), then `flutter pub get`.
   played with audioplayers through the whole session (mixes with other
   audio, respects silent mode).
 - `lib/core/poems.dart`: summit poems by mood, owl lines, Motivate cheers.
-- `lib/scene/`: `CustomPainter`s for the three scenes, driven by
-  `SceneClock` (a plain timer at the Settings frame rate, stopped when the
-  app is hidden; Still scenes redraws once a second). `kit.dart` has the
-  shared bits (boulder shading, clouds, stars, Greek key).
+- `lib/core/plan.dart`: a session's shape (`Plan`: phases in minutes,
+  height at any point), where home puts things (`HomeLayout`) and the
+  figures as plain circles and polygons. Pure Dart, so
+  `tool/web/first_frame.dart` draws the same home into `web/index.html`
+  (run it again after changing any of them).
+- `lib/scene/`: `CustomPainter`s for the scenes, driven by `SceneClock` (a
+  plain timer at the Settings frame rate, stopped when the app is hidden;
+  Still scenes redraws once a second). Everything is a flat vase painting:
+  `vase.dart` has the palette, the session sky (`Sky.at(progress)`: dawn,
+  noon, dusk, stars; night is red-figure on black), the plan mountain,
+  the flat boulder and the Greek key; `kit.dart` the small helpers.
+  Text on a scene uses `Sky.text` (ink or bone, whichever reads).
+- `lib/widgets/range.dart`: the Ledger's range (one mountain per finished
+  session) and the week frieze.
 - `lib/screens/`: the screens. `AppScope` hands settings / stats /
   expedition down.
 

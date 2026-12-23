@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Colours from Greek pottery and marble: parchment and black-figure ink,
-/// terracotta, olive, Aegean blue and a little gold.
+/// Colours of the painted vase: bone and black glaze, terracotta, a little
+/// olive and one gold. Light is black-figure on bone; dark is the
+/// reverse, bone and terracotta on black.
 class Palette {
   final Brightness brightness;
   final Color background;
@@ -31,30 +32,30 @@ class Palette {
 
   static const light = Palette._(
     brightness: Brightness.light,
-    background: Color(0xFFF3EEE4),
-    surface: Color(0xFFFBF8F2),
-    raised: Color(0xFFFFFFFF),
-    ink: Color(0xFF26252C),
-    muted: Color(0xFF77736B),
-    line: Color(0xFFDCD4C5),
-    terracotta: Color(0xFFB0502F),
-    olive: Color(0xFF66784A),
+    background: Color(0xFFF2E8D6),
+    surface: Color(0xFFF7F0E3),
+    raised: Color(0xFFFBF7EF),
+    ink: Color(0xFF1D1613),
+    muted: Color(0xFF7A6A5B),
+    line: Color(0xFFD8C7AA),
+    terracotta: Color(0xFFB4532F),
+    olive: Color(0xFF5F6E3F),
     aegean: Color(0xFF2E5B7A),
-    gold: Color(0xFFB8913A),
+    gold: Color(0xFFB4832C),
   );
 
   static const dark = Palette._(
     brightness: Brightness.dark,
-    background: Color(0xFF121318),
-    surface: Color(0xFF1B1D24),
-    raised: Color(0xFF242731),
-    ink: Color(0xFFEDE6D6),
-    muted: Color(0xFF9C978C),
-    line: Color(0xFF33363F),
-    terracotta: Color(0xFFD9774F),
-    olive: Color(0xFF9DB07A),
+    background: Color(0xFF140F0E),
+    surface: Color(0xFF1D1614),
+    raised: Color(0xFF261D1A),
+    ink: Color(0xFFEFE2C8),
+    muted: Color(0xFFA6937E),
+    line: Color(0xFF3B2E27),
+    terracotta: Color(0xFFD5704A),
+    olive: Color(0xFFA2B27E),
     aegean: Color(0xFF7FA9C6),
-    gold: Color(0xFFD9BA6A),
+    gold: Color(0xFFDDAE52),
   );
 
   static Palette of(BuildContext context) => Theme.of(context).brightness == Brightness.dark ? dark : light;
@@ -95,10 +96,18 @@ class Type {
 }
 
 ThemeData buildTheme(Palette p) {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: p.terracotta,
-    brightness: p.brightness,
-  ).copyWith(primary: p.terracotta, surface: p.surface, onSurface: p.ink, secondary: p.olive);
+  final scheme = ColorScheme.fromSeed(seedColor: p.terracotta, brightness: p.brightness).copyWith(
+    primary: p.terracotta,
+    surface: p.surface,
+    onSurface: p.ink,
+    secondary: p.olive,
+    // Selected segments and chips: the vase's black glaze, not a tint.
+    secondaryContainer: p.ink,
+    onSecondaryContainer: p.background,
+    outline: p.line,
+    surfaceContainerLow: p.surface,
+    surfaceContainerHigh: p.raised,
+  );
   return ThemeData(
     useMaterial3: true,
     brightness: p.brightness,
@@ -129,6 +138,11 @@ ThemeData buildTheme(Palette p) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       titleTextStyle: Type.label(p.ink, size: 16),
       contentTextStyle: Type.text(p.ink),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.surface,
+      dragHandleColor: p.line,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: p.ink,

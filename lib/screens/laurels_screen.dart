@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/laurels.dart';
+import '../core/page_colour.dart';
 import '../core/scope.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -13,6 +14,7 @@ class LaurelsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    setPageColour(Palette.of(context).background);
     final scope = AppScope.of(context);
     final stats = scope.stats, settings = scope.settings;
     final p = Palette.of(context);

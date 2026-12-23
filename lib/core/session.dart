@@ -120,6 +120,20 @@ class Session {
     return (1 - remaining(now).inMilliseconds / len).clamp(0.0, 1.0);
   }
 
+  /// How far through the whole session, 0..1, by the plan's clock (the
+  /// sky moves with it: dawn, noon, dusk, stars).
+  double overall(DateTime now) {
+    if (_finished) return 1;
+    var done = 0, all = 0;
+    for (var i = 0; i < phaseCount; i++) {
+      final l = phaseLength(i).inMilliseconds;
+      all += l;
+      if (i < _index) done += l;
+    }
+    if (all <= 0) return 1;
+    return ((done + phaseLength().inMilliseconds * progress(now)) / all).clamp(0.0, 1.0);
+  }
+
   /// Every phase end still to come, if nothing is touched (for alerts).
   List<({DateTime at, int index})> upcoming() {
     final e = _endsAt;

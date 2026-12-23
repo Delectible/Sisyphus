@@ -44,3 +44,22 @@ Requests by number, newest last.
    shares or downloads, phone-width on wide screens. Deployed as its own
    Cloudflare Worker (`tool/deploy.mjs`, from the hub method). CI checks
    the web build compiles.
+8. **0.2.3** Visual overhaul (the hub's three ideas). The mountain is the
+   plan: home is one vase painting, the next session drawn as a mountain
+   (a slope per climb as long as its minutes, a ledge per rest, the finish
+   time at the summit) that reshapes when the plan changes; presets one
+   tap away, the exact numbers and labels in a sheet from one line, one
+   Begin, which closes in on Sisyphus. One painted world: flat
+   black-figure by day, red-figure at night, the sky going dawn → noon →
+   dusk → stars with the session, the timer big in the sky with no box,
+   the far mountain on the climb and the valley is the session with a
+   gold mark where you are, flat hands with hard shadows, valley with
+   olive tree, sheep, temple and owl column, Sisyphus against the sun on
+   the summit. Your range: every finished session stands as a mountain on
+   the Ledger (tap for its day and label) and faintly behind home; the
+   week is a frieze; laurels are painted discs. Records now also keep
+   their focus and rest minutes (older ones are shaped from what they
+   kept). Web: the page's first picture is the home painting as inline
+   SVG (`tool/web/first_frame.dart`), it may be framed by dingodigital.app
+   (CSP frame-ancestors, `frameAncestors` in project.json) and tells the
+   framing page its edge colour (`page-colour` messages).

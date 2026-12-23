@@ -9,6 +9,8 @@ import '../core/ambience.dart';
 import '../core/expedition.dart';
 import '../core/format.dart';
 import '../core/laurels.dart';
+import '../core/page_colour.dart';
+import '../core/plan.dart';
 import '../core/poems.dart';
 import '../core/scope.dart';
 import '../core/session.dart';
@@ -17,6 +19,7 @@ import '../core/theme.dart';
 import '../scene/ascent.dart';
 import '../scene/clock.dart';
 import '../scene/rest.dart';
+import '../scene/vase.dart';
 import 'home_screen.dart';
 import 'summit_screen.dart';
 
@@ -42,6 +45,8 @@ class _ClimbScreenState extends State<ClimbScreen> {
   bool _breathing = false;
   bool _leaving = false;
   final _rnd = math.Random();
+  Session? _planFor;
+  Plan _plan = Plan.standard;
 
   @override
   void initState() {
@@ -124,11 +129,18 @@ class _ClimbScreenState extends State<ClimbScreen> {
     _leaving = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // Up and out: the climb lifts away as the summit settles in.
       Navigator.of(context).pushReplacement(
         PageRouteBuilder<void>(
-          transitionDuration: const Duration(milliseconds: 1200),
+          transitionDuration: const Duration(milliseconds: 1400),
           pageBuilder: (_, _, _) => const SummitScreen(),
-          transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+          transitionsBuilder: (_, a, _, child) {
+            final e = CurvedAnimation(parent: a, curve: Curves.easeInOutCubic);
+            return FadeTransition(
+              opacity: e,
+              child: ScaleTransition(scale: Tween(begin: 1.12, end: 1.0).animate(e), child: child),
+            );
+          },
         ),
       );
     });
@@ -219,7 +231,23 @@ class _ClimbScreenState extends State<ClimbScreen> {
         final now = _exp.now();
         final resting = s.phase == Phase.rest;
         final skin = skinById(settings.skin);
-        ascent.skin = skin;
+        if (_planFor != s) {
+          _planFor = s;
+          _plan = Plan.of(
+            focus: s.focusMinutes,
+            rest: s.restMinutes,
+            climbs: s.climbs,
+            longMinutes: s.longRestMinutes,
+            longEvery: s.longEvery,
+          );
+        }
+        final day = s.overall(now);
+        final sky = Sky.at(day, night: dark);
+        setPageColour(sky.edge);
+        ascent
+          ..skin = skin
+          ..plan = _plan
+          ..day = day;
         _sync(settings, resting, dark);
         ascent.progress = resting ? 0 : s.progress(now);
         ascent.paused = s.paused || s.waiting;
@@ -229,13 +257,21 @@ class _ClimbScreenState extends State<ClimbScreen> {
             if (!didPop) _exit();
           },
           child: Scaffold(
-            backgroundColor: dark ? Colors.black : const Color(0xFF3C3F46),
+            backgroundColor: dark ? Vase.night : Vase.ink,
             body: Stack(
               fit: StackFit.expand,
               children: [
                 RepaintBoundary(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 1400),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    // The view draws back from the stone to the valley (and
+                    // closes in again for the climb).
+                    transitionBuilder: (child, a) => FadeTransition(
+                      opacity: a,
+                      child: ScaleTransition(scale: Tween(begin: 1.08, end: 1.0).animate(a), child: child),
+                    ),
                     child: LayoutBuilder(
                       key: ValueKey(resting),
                       builder: (context, box) {
@@ -259,6 +295,8 @@ class _ClimbScreenState extends State<ClimbScreen> {
                                     owlAt: _owlAt,
                                     skin: skin,
                                     longRest: s.isLongRest(),
+                                    plan: _plan,
+                                    day: day,
                                   )
                                 : AscentPainter(clock, ascent),
                           ),
@@ -275,7 +313,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
                         session: s,
                         now: now,
                         onTap: _exp.togglePause,
-                        dark: dark,
+                        ink: sky.text,
                         sound: settings.sound,
                         onSound: () => settings.sound = !settings.sound,
                       ),
@@ -284,11 +322,12 @@ class _ClimbScreenState extends State<ClimbScreen> {
                         duration: const Duration(milliseconds: 300),
                         child: _bubble == null
                             ? const SizedBox(height: 44)
-                            : _Bubble(key: ValueKey(_bubble), text: _bubble!, resting: resting),
+                            : _Bubble(key: ValueKey(_bubble), text: _bubble!),
                       ),
                       const SizedBox(height: 14),
                       _Controls(
                         resting: resting,
+                        night: dark,
                         onExit: _exit,
                         onSkip: () {
                           HapticFeedback.selectionClick();
@@ -317,12 +356,13 @@ class _ClimbScreenState extends State<ClimbScreen> {
   }
 }
 
+/// The time, big in the sky with no box around it. Tap to pause.
 class _TimerPill extends StatefulWidget {
   const _TimerPill({
     required this.session,
     required this.now,
     required this.onTap,
-    required this.dark,
+    required this.ink,
     required this.sound,
     required this.onSound,
   });
@@ -331,7 +371,9 @@ class _TimerPill extends StatefulWidget {
   final Session session;
   final DateTime now;
   final VoidCallback onTap;
-  final bool dark;
+
+  /// Ink or bone, whichever reads on the sky right now.
+  final Color ink;
 
   @override
   State<_TimerPill> createState() => _TimerPillState();
@@ -356,7 +398,7 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
 
   @override
   Widget build(BuildContext context) {
-    final session = widget.session, now = widget.now, dark = widget.dark;
+    final session = widget.session, now = widget.now, fg = widget.ink;
     final resting = session.phase == Phase.rest;
     final paused = session.paused;
     if (paused && !_pulse.isAnimating) {
@@ -371,138 +413,121 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
       _hintUntil = now.add(const Duration(seconds: 6));
     }
     final hint = paused ? 'tap to resume' : (now.isBefore(_hintUntil) ? 'tap the timer to pause' : null);
-    // Ascending: stark, heavy, ember accent. Resting: soft and warm.
-    final bg = resting ? (dark ? const Color(0xA6202A44) : const Color(0xC2FFF8EA)) : const Color(0xA6101114);
-    final fg = resting ? (dark ? const Color(0xFFE9E3D2) : const Color(0xFF4B4636)) : const Color(0xFFF3EEE4);
-    final accent = resting
-        ? (dark ? const Color(0xFF9DB07A) : const Color(0xFF66784A))
-        : const Color(0xFFE0703F);
     final label = paused
         ? 'PAUSED'
         : (resting ? (session.isLongRest() ? 'LONG REST' : 'RESTING') : 'ASCENDING');
     final sub = resting
         ? 'in the valley  ·  ${session.climb} of ${session.climbs} climbed'
         : 'climb ${session.climb} of ${session.climbs}';
-    return Semantics(
+    final shadow = [
+      Shadow(color: (fg == Vase.ink ? Vase.bone : Vase.ink).withValues(alpha: 0.25), blurRadius: 12),
+    ];
+    Widget icon(IconData i, String tip, VoidCallback onTap, {bool on = true}) => Semantics(
       button: true,
-      label: paused ? 'Resume timer' : 'Pause timer',
-      child: GestureDetector(
+      label: tip,
+      child: InkResponse(
         onTap: () {
           HapticFeedback.selectionClick();
-          widget.onTap();
+          onTap();
         },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 900),
-          margin: const EdgeInsets.symmetric(horizontal: 32),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: accent.withValues(alpha: paused ? 0.8 : 0.35),
-              width: paused ? 1.5 : 1,
-            ),
-            boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8))],
+        radius: 24,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Icon(i, size: 22, color: fg.withValues(alpha: on ? 0.9 : 0.5)),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          icon(
+            widget.sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+            widget.sound ? 'Turn sound off' : 'Turn sound on',
+            widget.onSound,
+            on: widget.sound,
           ),
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(26, 13, 26, 13),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 900),
-                      style: resting
-                          ? Type.label(accent, size: 13, weight: FontWeight.w400).copyWith(letterSpacing: 6)
-                          : Type.label(accent, size: 13, weight: FontWeight.w700).copyWith(letterSpacing: 4),
-                      child: Text(label),
-                    ),
-                    const SizedBox(height: 2),
-                    FadeTransition(
-                      opacity: Tween(begin: 1.0, end: 0.35).animate(_pulse),
-                      child: Text(
-                        clock(session.remaining(now)),
-                        style: resting
-                            ? Type.number(fg, size: 56, weight: FontWeight.w400)
-                            : Type.number(fg, size: 58, weight: FontWeight.w600),
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: paused ? 'Resume timer' : 'Pause timer',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  widget.onTap();
+                },
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 900),
+                  style: TextStyle(color: fg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 10),
+                      Text(
+                        label,
+                        style: Type.label(
+                          fg,
+                          size: 14,
+                          weight: FontWeight.w700,
+                        ).copyWith(letterSpacing: 6, shadows: shadow),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: session.progress(now),
-                        minHeight: 3,
-                        backgroundColor: fg.withValues(alpha: 0.15),
-                        valueColor: AlwaysStoppedAnimation(accent),
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 400),
-                      child: Text(
-                        hint ?? sub,
-                        key: ValueKey(hint ?? sub),
-                        style: hint != null
-                            ? Type.text(accent, size: 12.5, weight: FontWeight.w500)
-                            : Type.text(fg.withValues(alpha: 0.75), size: 12.5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Ambient sound on / off, top left.
-              Positioned(
-                top: 6,
-                left: 6,
-                child: Semantics(
-                  button: true,
-                  label: widget.sound ? 'Turn sound off' : 'Turn sound on',
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      widget.onSound();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: SizedBox(
-                        width: 30,
-                        height: 30,
-                        child: Icon(
-                          widget.sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                          size: 18,
-                          color: fg.withValues(alpha: widget.sound ? 0.8 : 0.45),
+                      FadeTransition(
+                        opacity: Tween(begin: 1.0, end: 0.35).animate(_pulse),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            clock(session.remaining(now)),
+                            style: Type.number(fg, size: 84, weight: FontWeight.w500).copyWith(
+                              height: 1.05,
+                              shadows: shadow,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      // Progress through this phase: an incised line with a
+                      // gold run.
+                      SizedBox(
+                        width: 170,
+                        height: 3,
+                        child: Stack(
+                          children: [
+                            Container(color: fg.withValues(alpha: 0.22)),
+                            FractionallySizedBox(
+                              widthFactor: session.progress(now),
+                              child: Container(color: fg == Vase.ink ? Vase.ink : Vase.gold),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 400),
+                        child: Text(
+                          hint ?? sub,
+                          key: ValueKey(hint ?? sub),
+                          style: Type.text(
+                            fg.withValues(alpha: hint != null ? 1 : 0.85),
+                            size: 13.5,
+                            weight: hint != null ? FontWeight.w600 : FontWeight.w500,
+                          ).copyWith(shadows: shadow),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              // The pause / play glyph, top right.
-              Positioned(
-                top: 10,
-                right: 12,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: paused ? accent : fg.withValues(alpha: 0.1),
-                  ),
-                  child: Icon(
-                    paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                    size: 19,
-                    color: paused
-                        ? (resting ? const Color(0xFFFFFBF2) : Colors.white)
-                        : fg.withValues(alpha: 0.8),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          icon(
+            paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            paused ? 'Resume' : 'Pause',
+            widget.onTap,
+          ),
+        ],
       ),
     );
   }
@@ -511,11 +536,12 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
 class _Controls extends StatelessWidget {
   const _Controls({
     required this.resting,
+    required this.night,
     required this.onExit,
     required this.onSkip,
     required this.onMiddle,
   });
-  final bool resting;
+  final bool resting, night;
   final VoidCallback onExit, onSkip, onMiddle;
 
   @override
@@ -523,99 +549,92 @@ class _Controls extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        _GlassButton(icon: Icons.close, label: 'Exit', onTap: onExit, resting: resting),
+        _GlassButton(icon: Icons.close, label: 'Exit', onTap: onExit),
         _GlassButton(
           icon: resting ? Icons.air : Icons.bolt,
           label: resting ? 'Breathe' : 'Motivate',
           onTap: onMiddle,
           big: true,
-          resting: resting,
         ),
-        _GlassButton(icon: Icons.skip_next_rounded, label: 'Skip', onTap: onSkip, resting: resting),
+        _GlassButton(icon: Icons.skip_next_rounded, label: 'Skip', onTap: onSkip),
       ],
     );
   }
 }
 
+/// A flat round button: an ink disc with an incised bone ring (the middle
+/// one is gold). Reads on the slope and the meadow, by day and night.
 class _GlassButton extends StatelessWidget {
-  const _GlassButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.resting,
-    this.big = false,
-  });
+  const _GlassButton({required this.icon, required this.label, required this.onTap, this.big = false});
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool big, resting;
+  final bool big;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = resting ? (dark ? const Color(0x99202A44) : const Color(0xB3FFF8EA)) : const Color(0x99101114);
-    final fg = resting ? (dark ? const Color(0xFFE9E3D2) : const Color(0xFF4B4636)) : const Color(0xFFF3EEE4);
-    final accent = big && !resting ? const Color(0xFFE0703F) : null;
     final d = big ? 74.0 : 58.0;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: accent ?? bg,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap,
-              child: SizedBox(
-                width: d,
-                height: d,
-                child: Icon(icon, color: accent != null ? Colors.white : fg, size: big ? 32 : 24),
+    final ring = big ? Vase.gold : Vase.bone.withValues(alpha: 0.5);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: big ? Vase.clay : Vase.ink.withValues(alpha: 0.88),
+              shape: CircleBorder(
+                side: BorderSide(color: ring, width: big ? 2 : 1.2),
+              ),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: SizedBox(
+                  width: d,
+                  height: d,
+                  child: Icon(icon, color: big ? Vase.ink : Vase.bone, size: big ? 32 : 24),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: resting ? bg : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Vase.ink.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(label.toUpperCase(), style: Type.label(Vase.bone, size: 10.5)),
             ),
-            child: Text(
-              label.toUpperCase(),
-              style: Type.label(
-                fg,
-                size: 10.5,
-              ).copyWith(shadows: resting ? null : const [Shadow(blurRadius: 6, color: Color(0x88000000))]),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({super.key, required this.text, required this.resting});
+  const _Bubble({super.key, required this.text});
   final String text;
-  final bool resting;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = resting ? (dark ? const Color(0xCC202A44) : const Color(0xE6FFF8EA)) : const Color(0xCC101114);
-    final fg = resting ? (dark ? const Color(0xFFE9E3D2) : const Color(0xFF4B4636)) : const Color(0xFFF3EEE4);
     return Container(
       constraints: const BoxConstraints(minHeight: 44),
       margin: const EdgeInsets.symmetric(horizontal: 28),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
+      decoration: BoxDecoration(
+        color: Vase.ink.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Vase.gold.withValues(alpha: 0.7)),
+      ),
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: Type.title(fg, size: 15, weight: FontWeight.w600).copyWith(letterSpacing: 1.2),
+        style: Type.title(Vase.bone, size: 15, weight: FontWeight.w600).copyWith(letterSpacing: 1.2),
       ),
     );
   }
@@ -631,7 +650,7 @@ class _Waiting extends StatelessWidget {
   Widget build(BuildContext context) {
     final rest = session.phase == Phase.rest;
     return Container(
-      color: const Color(0x88000000),
+      color: Vase.ink.withValues(alpha: 0.72),
       alignment: Alignment.center,
       padding: const EdgeInsets.all(32),
       child: Column(
@@ -640,16 +659,17 @@ class _Waiting extends StatelessWidget {
           Text(
             rest ? 'The stone rolls back\nto the valley.' : 'The stone waits\nat the bottom.',
             textAlign: TextAlign.center,
-            style: Type.title(const Color(0xFFF3EEE4), size: 22),
+            style: Type.title(Vase.bone, size: 22),
           ),
           const SizedBox(height: 24),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFE0703F),
+              backgroundColor: Vase.clay,
+              shape: const StadiumBorder(side: BorderSide(color: Vase.gold, width: 1.2)),
               padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 16),
             ),
             onPressed: onGo,
-            child: Text(rest ? 'REST' : 'CLIMB AGAIN', style: Type.label(Colors.white, size: 14)),
+            child: Text(rest ? 'REST' : 'CLIMB AGAIN', style: Type.label(Vase.ink, size: 14)),
           ),
         ],
       ),
@@ -683,7 +703,7 @@ class _BreatheState extends State<_Breathe> with SingleTickerProviderStateMixin 
     return GestureDetector(
       onTap: () => widget.onDone(false),
       child: Container(
-        color: const Color(0x99000000),
+        color: Vase.ink.withValues(alpha: 0.78),
         alignment: Alignment.center,
         child: AnimatedBuilder(
           animation: _c,
@@ -702,21 +722,17 @@ class _BreatheState extends State<_Breathe> with SingleTickerProviderStateMixin 
                   height: 220 * size,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: const RadialGradient(colors: [Color(0x88F4E2C2), Color(0x228EC0CC)]),
-                    border: Border.all(color: const Color(0x99F4E2C2), width: 1.5),
+                    color: Vase.clay,
+                    border: Border.all(color: Vase.gold, width: 2),
                   ),
                 ),
                 const SizedBox(height: 30),
                 Text(
                   word.toUpperCase(),
-                  style: Type.label(
-                    const Color(0xFFF3EEE4),
-                    size: 16,
-                    weight: FontWeight.w400,
-                  ).copyWith(letterSpacing: 6),
+                  style: Type.label(Vase.bone, size: 16, weight: FontWeight.w400).copyWith(letterSpacing: 6),
                 ),
                 const SizedBox(height: 8),
-                Text('tap to stop', style: Type.text(const Color(0x99F3EEE4), size: 12)),
+                Text('tap to stop', style: Type.text(Vase.bone.withValues(alpha: 0.7), size: 12.5)),
               ],
             );
           },

@@ -27,9 +27,14 @@ class SessionRecord {
     required this.shoves,
     required this.summited,
     this.label,
+    this.focusMinutes,
+    this.restMinutes,
   });
 
   final String? label;
+
+  /// The plan's minutes (saved from 0.2.3 on; older records have none).
+  final int? focusMinutes, restMinutes;
 
   Map<String, Object> toJson() => {
     's': start.millisecondsSinceEpoch,
@@ -41,6 +46,8 @@ class SessionRecord {
     'v': shoves,
     'u': summited,
     'l': ?label,
+    'fm': ?focusMinutes,
+    'rm': ?restMinutes,
   };
 
   static SessionRecord fromJson(Map<String, dynamic> j) => SessionRecord(
@@ -53,6 +60,8 @@ class SessionRecord {
     shoves: j['v'] as int,
     summited: j['u'] as bool,
     label: j['l'] as String?,
+    focusMinutes: j['fm'] as int?,
+    restMinutes: j['rm'] as int?,
   );
 }
 

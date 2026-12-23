@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../core/laurels.dart';
 import '../core/theme.dart';
 import '../scene/kit.dart';
+import '../scene/vase.dart';
 
 /// A laurel wreath: two curved branches of leaves, open at the top.
 class WreathPainter extends CustomPainter {
@@ -53,6 +54,8 @@ class WreathPainter extends CustomPainter {
   bool shouldRepaint(covariant WreathPainter old) => old.color != color || old.leafColor != leafColor;
 }
 
+/// A laurel as a painted disc: dark, the wreath only incised, until it's
+/// earned; then terracotta with a gold wreath.
 class Wreath extends StatelessWidget {
   const Wreath({super.key, required this.earned, this.size = 56, this.child});
   final bool earned;
@@ -61,16 +64,41 @@ class Wreath extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
     return SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
-        painter: WreathPainter(color: earned ? p.gold : p.line, leafColor: earned ? p.gold : p.line),
+        painter: _DiscPainter(earned),
         child: Center(child: child),
       ),
     );
   }
+}
+
+class _DiscPainter extends CustomPainter {
+  _DiscPainter(this.earned);
+  final bool earned;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ctr = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    canvas.drawCircle(ctr, r, fill(earned ? Vase.clay : Vase.ink));
+    canvas.drawCircle(ctr, r * 0.9, stroke(earned ? Vase.ink : Vase.inkSoft, math.max(1, r * 0.05)));
+    final inner = Size.square(r * 1.7);
+    canvas.save();
+    canvas.translate(ctr.dx - inner.width / 2, ctr.dy - inner.height / 2);
+    if (earned) {
+      WreathPainter(color: Vase.ink, leafColor: Vase.gold).paint(canvas, inner);
+    } else {
+      // Incised: the wreath as thin lines cut through the glaze.
+      WreathPainter(color: const Color(0xFF5A4438), leafColor: const Color(0xFF4A372E)).paint(canvas, inner);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _DiscPainter old) => old.earned != earned;
 }
 
 /// A small boulder in a skin (laurels screen, previews).
@@ -95,10 +123,10 @@ class _StonePainter extends CustomPainter {
     final r = size.shortestSide / 2 * 0.9;
     final ctr = size.center(Offset.zero);
     canvas.drawOval(
-      Rect.fromCenter(center: ctr + Offset(0, r * 0.95), width: r * 1.6, height: r * 0.22),
-      fill(const Color(0x33000000)),
+      Rect.fromCenter(center: ctr + Offset(r * 0.1, r * 0.95), width: r * 1.6, height: r * 0.2),
+      fill(const Color(0x40000000)),
     );
-    skinnedBoulder(canvas, ctr, r, skin, roll: 0.7);
+    flatBoulder(canvas, ctr, r, skin, roll: 0.7);
   }
 
   @override
@@ -174,13 +202,19 @@ class _LaurelBannerState extends State<LaurelBanner> with SingleTickerProviderSt
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Material(
               color: p.ink,
-              elevation: 8,
-              borderRadius: BorderRadius.circular(20),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: Vase.gold, width: 1.2),
+              ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 18, 10),
                 child: Row(
                   children: [
-                    Wreath(earned: true, size: 44, child: Icon(Icons.star_rounded, size: 14, color: p.gold)),
+                    const Wreath(
+                      earned: true,
+                      size: 44,
+                      child: Icon(Icons.star_rounded, size: 14, color: Vase.ink),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

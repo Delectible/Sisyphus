@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/alerts.dart';
 import '../core/app_info.dart';
 import '../core/debug.dart';
+import '../core/page_colour.dart';
 import '../core/scope.dart';
 import '../core/settings.dart';
 import '../core/stats.dart';
@@ -48,6 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    setPageColour(Palette.of(context).background);
     final scope = AppScope.of(context);
     final s = scope.settings;
     final p = Palette.of(context);

@@ -13,3 +13,5 @@ void download(Uint8List bytes, String name, String type) {}
 Future<void> windPlay(Uint8List wav) async {}
 void windVolume(double v) {}
 void windStop() {}
+
+void pageColour(String hex) {}

@@ -28,7 +28,7 @@ files.forEach((f, n) => {
 if (total > 3e6) stop(`${(total / 1e6).toFixed(1)} MB packed: too big for this way (3 MB). See docs/PIPELINE.md, "A bigger site".`);
 const build = all.digest('hex').slice(0, 12), server = fs.existsSync(path.join(root, 'server/index.js'));
 fs.writeFileSync(path.join(out, 'worker.js'), `${imports}${server ? "import {api} from '../../server/index.js';\nexport * from '../../server/index.js';\n" : ''}const files = {\n${map}};
-const always = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Project': ${JSON.stringify(project.id)}, 'X-Build': ${JSON.stringify(build)}${project.public ? '' : ", 'X-Robots-Tag': 'noindex, nofollow'"}${site.endsWith('web') ? ", 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless'" : ", 'X-Frame-Options': 'DENY'"}};
+const always = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Project': ${JSON.stringify(project.id)}, 'X-Build': ${JSON.stringify(build)}${project.public ? '' : ", 'X-Robots-Tag': 'noindex, nofollow'"}${project.frameAncestors ? `, 'Content-Security-Policy': ${JSON.stringify('frame-ancestors ' + project.frameAncestors)}` : ''}${site.endsWith('web') ? ", 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless'" : ", 'X-Frame-Options': 'DENY'"}};
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), {pathname} = url;

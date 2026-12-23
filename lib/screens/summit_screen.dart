@@ -13,12 +13,14 @@ import '../core/ambience.dart';
 import '../core/browser.dart' as browser;
 import '../core/format.dart';
 import '../core/laurels.dart';
+import '../core/page_colour.dart';
 import '../core/poems.dart';
 import '../core/scope.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
 import '../scene/clock.dart';
 import '../scene/summit.dart';
+import '../scene/vase.dart';
 import '../widgets/common.dart';
 import '../widgets/laurel.dart';
 import 'climb_screen.dart';
@@ -156,6 +158,7 @@ class _SummitScreenState extends State<SummitScreen> {
     final r = _record;
     final dark = p.brightness == Brightness.dark;
     final skin = skinById(AppScope.of(context).settings.skin);
+    setPageColour(Sky.at(0.92, night: dark).edge);
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, box) {
@@ -177,21 +180,12 @@ class _SummitScreenState extends State<SummitScreen> {
                             children: [
                               RepaintBoundary(
                                 child: CustomPaint(
-                                  painter: SummitPainter(clock, dark: dark, skin: skin),
-                                ),
-                              ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: -1,
-                                height: 90,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [p.background.withValues(alpha: 0), p.background],
-                                    ),
+                                  painter: SummitPainter(
+                                    clock,
+                                    dark: dark,
+                                    skin: skin,
+                                    base: p.background,
+                                    plan: r == null ? null : planOf(r),
                                   ),
                                 ),
                               ),
@@ -205,27 +199,18 @@ class _SummitScreenState extends State<SummitScreen> {
                                       children: [
                                         Text(
                                           r == null || r.summited ? 'THE SUMMIT' : 'A SUMMIT, OF SORTS',
-                                          style:
-                                              Type.title(
-                                                const Color(0xFFFFF6E6),
-                                                size: 26,
-                                                weight: FontWeight.w700,
-                                              ).copyWith(
-                                                shadows: const [
-                                                  Shadow(blurRadius: 12, color: Color(0x66000000)),
-                                                ],
-                                              ),
+                                          style: Type.title(
+                                            Sky.at(0.92, night: dark).text,
+                                            size: 26,
+                                            weight: FontWeight.w700,
+                                          ),
                                         ),
                                         const SizedBox(height: 4),
                                         if (r != null)
                                           Text(
                                             '${r.label != null ? '${r.label}  ·  ' : ''}'
                                             '${timeOfDay(r.start)} – ${timeOfDay(r.end)}',
-                                            style: Type.text(const Color(0xE6FFF6E6), size: 13).copyWith(
-                                              shadows: const [
-                                                Shadow(blurRadius: 8, color: Color(0x66000000)),
-                                              ],
-                                            ),
+                                            style: Type.text(Sky.at(0.92, night: dark).text, size: 13.5),
                                           ),
                                       ],
                                     ),

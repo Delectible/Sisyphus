@@ -4,16 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/format.dart';
+import '../core/page_colour.dart';
 import '../core/scope.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/range.dart';
 
 class StatsScreen extends StatelessWidget {
   const StatsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    setPageColour(Palette.of(context).background);
     final stats = AppScope.of(context).stats;
     final p = Palette.of(context);
     return Scaffold(
@@ -23,6 +26,8 @@ class StatsScreen extends StatelessWidget {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: [
+            RangeView(records: stats.recent),
+            const SizedBox(height: 14),
             GestureDetector(
               onLongPress: () {
                 HapticFeedback.mediumImpact();
@@ -65,7 +70,7 @@ class StatsScreen extends StatelessWidget {
                 children: [
                   Text('THIS WEEK', style: Type.label(p.ink, size: 12)),
                   const SizedBox(height: 14),
-                  SizedBox(height: 120, child: _Week(stats: stats)),
+                  WeekFrieze(week: stats.week()),
                 ],
               ),
             ),
@@ -225,48 +230,6 @@ class _Recent extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Week extends StatelessWidget {
-  const _Week({required this.stats});
-  final Stats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final week = stats.week();
-    final top = math.max(30, week.map((d) => d.inMinutes).fold(0, math.max));
-    const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    final today = DateTime.now();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (var i = 0; i < 7; i++)
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (week[i].inMinutes > 0) Text(span(week[i]), style: Type.text(p.muted, size: 10)),
-                const SizedBox(height: 4),
-                Container(
-                  height: math.max(3, 74 * week[i].inMinutes / top),
-                  margin: const EdgeInsets.symmetric(horizontal: 7),
-                  decoration: BoxDecoration(
-                    color: i == 6 ? p.terracotta : p.terracotta.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  names[today.subtract(Duration(days: 6 - i)).weekday - 1],
-                  style: Type.label(i == 6 ? p.ink : p.muted, size: 10),
-                ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

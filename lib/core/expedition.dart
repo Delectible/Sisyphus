@@ -223,6 +223,8 @@ class Expedition extends ChangeNotifier {
     shoves: s.shoves,
     summited: s.summited,
     label: s.label,
+    focusMinutes: s.focusMinutes,
+    restMinutes: s.restMinutes,
   );
 
   void _save() {
