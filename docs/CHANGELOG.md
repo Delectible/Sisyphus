@@ -63,3 +63,12 @@ Requests by number, newest last.
    SVG (`tool/web/first_frame.dart`), it may be framed by dingodigital.app
    (CSP frame-ancestors, `frameAncestors` in project.json) and tells the
    framing page its edge colour (`page-colour` messages).
+   After the hub's review: the mountain is a clear staircase (ledges at
+   least 10% wide, a long rest wider, the peak higher for a longer plan),
+   a phone on its side gets its own layout (painting left, plan and Begin
+   right; smaller timer and stone on the climb), no stars behind text,
+   the valley's line sits under the timer, the boulder has chips, cracks
+   and a broken lit facet (`lib/core/stone.dart`, shared with the web's
+   first picture, which now shows the whole stone), a worn path on the
+   climb, hands seen from the back, and a wide browser window carries the
+   sky's bands out to the sides.

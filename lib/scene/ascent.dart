@@ -82,8 +82,11 @@ class AscentPainter extends CustomPainter {
 
   /// Where the boulder sits for a canvas [size] (for tap detection too).
   static (Offset, double) boulderAt(Size size) {
-    final r = math.min(size.width * 0.43, size.height * 0.26);
-    return (Offset(size.width * 0.5, size.height * 0.57), r);
+    // On a short, wide screen the stone sits lower and smaller, between
+    // the timer and the buttons.
+    final short = size.width > size.height;
+    final r = math.min(size.width * 0.43, size.height * (short ? 0.2 : 0.26));
+    return (Offset(size.width * 0.5, size.height * (short ? 0.52 : 0.57)), r);
   }
 
   /// Ground travelled (world units).
@@ -156,7 +159,9 @@ class AscentPainter extends CustomPainter {
       sky,
       t,
       bodyAt: Offset(0.1 + 0.8 * state.day, (sunY - skyRect.top) / skyRect.height),
-      bodyR: w * 0.05,
+      bodyR: math.min(w, h * 0.55) * 0.05,
+      // The timer's place: no stars through it.
+      clear: [Rect.fromLTWH(0, 0, w, h * 0.25)],
     );
     if (flash > 0) {
       c.drawRect(
@@ -258,7 +263,20 @@ class AscentPainter extends CustomPainter {
       ..close();
     c.drawPath(ridge, fill(slope));
 
-    // Incised lines: the path's edges, and contour lines coming toward us.
+    // The worn path, a second tone, from the ridge to our feet.
+    final pathTone = night ? mix(Vase.clay, Vase.ink, 0.2) : mix(Vase.ink, sky.low, 0.26);
+    c.drawPath(
+      Path()
+        ..moveTo(xAt(-0.27, ridgeZ), ridgeY + 2)
+        ..lineTo(xAt(0.27, ridgeZ), ridgeY + 2)
+        ..lineTo(xAt(1.3, 0.9), yAt(0.9))
+        ..lineTo(xAt(-1.3, 0.9), yAt(0.9))
+        ..close(),
+      fill(pathTone),
+    );
+
+    // Incised lines: the path's edges, and ruts coming toward us at the
+    // climb's pace.
     final walked = this.walked(t);
     for (final edge in [-1.0, 1.0]) {
       c.drawLine(
@@ -271,11 +289,12 @@ class AscentPainter extends CustomPainter {
       final z = 0.9 + ((k * 1.1 - walked) % 17.6 + 17.6) % 17.6;
       if (z > ridgeZ) continue;
       final y = yAt(z);
-      final half = 1.25 / z * (w * 0.32) * (0.6 + 0.3 * hash(k * 5));
+      final half = 1.2 / z * (w * 0.32);
+      final a = -half * (0.2 + 0.6 * hash(k * 5)), b = half * (0.2 + 0.6 * hash(k * 9));
       c.drawLine(
-        Offset(w / 2 - half, y),
-        Offset(w / 2 + half, y),
-        stroke(fade(incise, 0.6), math.max(0.8, 2.2 / z)),
+        Offset(w / 2 + a, y),
+        Offset(w / 2 + b, y + 1.5 / z),
+        stroke(fade(incise, 0.8), math.max(0.9, 2.6 / z)),
       );
     }
 
@@ -432,8 +451,11 @@ class AscentPainter extends CustomPainter {
       final phase = (side < 0 ? step : -step) * state.motion + breathe * 0.5;
       final reach = 0.02 * phase + push;
       final palm = bc + Offset(side * br * 0.5, br * (0.32 - reach * 3));
-      final elbow = Offset(w / 2 + side * w * 0.52, h * 1.08);
-      _arm(c, elbow, palm, side, w, night);
+      // Arms sized to the stone, not the screen (a wide screen keeps them
+      // in proportion).
+      final aw = math.min(w, br / 0.43);
+      final elbow = Offset(w / 2 + side * aw * 0.52, h * 1.08);
+      _arm(c, elbow, palm, side, aw, night);
     }
 
     c.restore();
@@ -477,48 +499,53 @@ class AscentPainter extends CustomPainter {
     final mid = Offset.lerp(b1, b0, 0.5)!;
     c.drawLine(mid + n * (w * 0.068), mid - n * (w * 0.068), stroke(Vase.gold, 2.2));
     c.drawLine(b1 + n * (w * 0.074), b1 - n * (w * 0.074), stroke(fade(Vase.gold, 0.6), 1));
-    // Hand.
+    // Hand, from the back: one shape with the fingers, short knuckle marks,
+    // a hint of nails, the shadow down the outer side.
     c.save();
     c.translate(wrist.dx, wrist.dy);
     c.rotate(math.atan2(u.dy, u.dx) + math.pi / 2);
     final s = w * 0.0118;
-    final hand = Path()
-      ..moveTo(-5 * s, 0.5 * s)
-      ..cubicTo(-7.6 * s, -2 * s, -8.6 * s, -6.5 * s, -7.4 * s, -9.6 * s)
-      ..quadraticBezierTo(0, -11.6 * s, 7 * s, -9.8 * s)
-      ..cubicTo(8.2 * s, -6.5 * s, 7.4 * s, -2 * s, 5 * s, 0.5 * s)
-      ..quadraticBezierTo(0, 1.6 * s, -5 * s, 0.5 * s)
+    var hand = Path()
+      ..moveTo(-5.4 * s, 0.5 * s)
+      ..cubicTo(-7.8 * s, -2 * s, -8.8 * s, -6.5 * s, -7.6 * s, -9.8 * s)
+      ..quadraticBezierTo(0, -11.4 * s, 7.2 * s, -10 * s)
+      ..cubicTo(8.4 * s, -6.5 * s, 7.6 * s, -2 * s, 5.4 * s, 0.5 * s)
+      ..quadraticBezierTo(0, 1.6 * s, -5.4 * s, 0.5 * s)
       ..close();
-    const fingers = [(-5.4, 7.6, -0.16), (-1.8, 9.0, -0.05), (1.8, 8.6, 0.05), (5.2, 6.8, 0.15)];
-    final fl = stroke(ink, 1.5);
+    const fingers = [(-5.2, 7.4, -0.16), (-1.7, 8.8, -0.05), (1.8, 8.4, 0.05), (5.1, 6.6, 0.15)];
+    final tips = <(Offset, Offset)>[];
     for (final f in fingers) {
-      final base = Offset(f.$1 * s * side, -9 * s);
-      final tip = base + Offset(math.sin(f.$3 * side) * f.$2 * s, -math.cos(f.$3) * f.$2 * s);
-      final finger = taper(base, tip, 3.6 * s, 3.0 * s);
-      c.drawPath(finger, fill(f.$1 * side > 3 ? shade : skin));
-      c.drawPath(finger, fl);
-      final crease = Offset.lerp(base, tip, 0.5)!;
-      c.drawLine(crease - Offset(s, 0), crease + Offset(s, 0), stroke(fade(ink, 0.6), 1));
+      final base = Offset(f.$1 * s * side, -8.4 * s);
+      final dir = Offset(math.sin(f.$3 * side), -math.cos(f.$3));
+      final tip = base + dir * (f.$2 * s);
+      tips.add((tip, dir));
+      hand = Path.combine(PathOperation.union, hand, taper(base, tip, 4.2 * s, 3.6 * s));
     }
-    final tb = Offset(-5.5 * s * side, -3 * s);
-    final thumb = taper(tb, tb + Offset(-5.5 * s * side, -4.5 * s), 4 * s, 3 * s);
-    c.drawPath(thumb, fill(skin));
-    c.drawPath(thumb, fl);
+    final tb = Offset(-5.6 * s * side, -2.6 * s);
+    hand = Path.combine(
+      PathOperation.union,
+      hand,
+      taper(tb, tb + Offset(-5.4 * s * side, -4.6 * s), 4.6 * s, 3.6 * s),
+    );
     c.drawPath(hand, fill(skin));
     c.save();
     c.clipPath(hand);
     c.drawRect(
-      Rect.fromLTRB(side > 0 ? 2.5 * s : -9 * s, -12 * s, side > 0 ? 9 * s : -2.5 * s, 2 * s),
+      Rect.fromLTRB(side > 0 ? 3.2 * s : -14 * s, -22 * s, side > 0 ? 14 * s : -3.2 * s, 2 * s),
       fill(shade),
     );
     c.restore();
     c.drawPath(hand, stroke(ink, 1.8));
+    // Knuckles: short marks where each finger joins.
     for (final f in fingers) {
-      c.drawLine(
-        Offset(f.$1 * s * side * 0.5, -2.5 * s),
-        Offset(f.$1 * s * side * 0.9, -7 * s),
-        stroke(fade(ink, 0.35), 1),
-      );
+      final k = Offset(f.$1 * s * side, -8.8 * s);
+      c.drawLine(k - Offset(0.9 * s, 0), k + Offset(0.9 * s, 0), stroke(fade(ink, 0.45), 1.2));
+    }
+    // Nails.
+    const nail = Color(0xFFEBC09A);
+    for (final (tip, dir) in tips) {
+      final at = tip - dir * (1.6 * s);
+      c.drawOval(Rect.fromCenter(center: at, width: 2.2 * s, height: 1.8 * s), fill(nail));
     }
     c.restore();
   }

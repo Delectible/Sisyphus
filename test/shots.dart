@@ -6,7 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Screen tests at phone size; with SHOTS=dir they also write PNGs.
-const phone = Size(412, 892);
+/// SIZE=844x390 shoots another size (a phone on its side, say).
+final phone = () {
+  final v = Platform.environment['SIZE']?.split('x');
+  return v == null ? const Size(412, 892) : Size(double.parse(v[0]), double.parse(v[1]));
+}();
 final shotsDir = Platform.environment['SHOTS'];
 
 Future<void> loadFonts() async {
@@ -40,7 +44,9 @@ Future<void> loadFonts() async {
 void setPhone(WidgetTester tester) {
   tester.view.physicalSize = phone * 2;
   tester.view.devicePixelRatio = 2;
-  tester.view.padding = const FakeViewPadding(top: 48, bottom: 32);
+  tester.view.padding = phone.width > phone.height
+      ? const FakeViewPadding(left: 48, right: 48, bottom: 24)
+      : const FakeViewPadding(top: 48, bottom: 32);
   addTearDown(tester.view.reset);
 }
 

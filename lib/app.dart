@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -88,7 +90,8 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
 }
 
 /// Browser on a wide screen: the app keeps its phone shape, centred, with
-/// the page colour either side.
+/// the painting's bands carried out to either side. A phone on its side
+/// (short and wide) gets the whole width.
 class _PhoneWidth extends StatelessWidget {
   const _PhoneWidth({required this.child});
 
@@ -99,15 +102,21 @@ class _PhoneWidth extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        if (box.maxWidth <= _max) return child;
+        final h = box.maxHeight;
+        final max = h < 600 && box.maxWidth > h ? math.max(_max, math.min(box.maxWidth, h * 2.2)) : _max;
+        if (box.maxWidth <= max) return child;
         final mq = MediaQuery.of(context);
-        return ColoredBox(
-          color: Palette.of(context).background,
+        return ValueListenableBuilder(
+          valueListenable: sides,
+          builder: (context, bands, inner) => CustomPaint(
+            painter: _Sides(bands.isEmpty ? [(0.0, Palette.of(context).background)] : bands),
+            child: inner,
+          ),
           child: Center(
             child: SizedBox(
-              width: _max,
+              width: max,
               child: MediaQuery(
-                data: mq.copyWith(size: Size(_max, mq.size.height)),
+                data: mq.copyWith(size: Size(max, mq.size.height)),
                 child: ClipRect(child: child),
               ),
             ),
@@ -116,4 +125,21 @@ class _PhoneWidth extends StatelessWidget {
       },
     );
   }
+}
+
+class _Sides extends CustomPainter {
+  _Sides(this.bands);
+  final List<(double, Color)> bands;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < bands.length; i++) {
+      final top = bands[i].$1 * size.height;
+      final bottom = i + 1 < bands.length ? bands[i + 1].$1 * size.height + 0.5 : size.height;
+      canvas.drawRect(Rect.fromLTRB(0, top, size.width, bottom), Paint()..color = bands[i].$2);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Sides old) => old.bands != bands;
 }

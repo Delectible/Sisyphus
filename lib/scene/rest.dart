@@ -39,10 +39,13 @@ class RestPainter extends CustomPainter {
   final Plan? plan;
   final double day;
 
+  /// The size things are drawn at: the width, or less on a wide screen.
+  static double unit(Size s) => math.min(s.width, s.height * 0.55);
+
   static Rect owlRect(Size s) => Rect.fromCenter(
     center: Offset(s.width * 0.17, s.height * 0.56),
-    width: s.width * 0.16,
-    height: s.width * 0.18,
+    width: unit(s) * 0.16,
+    height: unit(s) * 0.18,
   );
 
   @override
@@ -50,6 +53,7 @@ class RestPainter extends CustomPainter {
     final t = clock.t;
     final w = size.width, h = size.height;
     final horizon = h * 0.52;
+    final un = unit(size);
     final sky = Sky.at(day, night: dark);
     c.clipRect(Offset.zero & size);
     final fig = sky.figure;
@@ -65,7 +69,8 @@ class RestPainter extends CustomPainter {
       sky,
       t,
       bodyAt: Offset(0.76 + 0.18 * day, sunY / (horizon + 4)),
-      bodyR: w * 0.05,
+      bodyR: un * 0.05,
+      clear: [Rect.fromLTWH(0, 0, w, h * 0.25)],
     );
 
     // Slow flat clouds.
@@ -122,7 +127,7 @@ class RestPainter extends CustomPainter {
     c.drawCircle(at, 8, stroke(fade(Vase.gold, 0.5), 1.2));
 
     // A small temple on the right, black-figure.
-    _temple(c, Offset(w * 0.84, horizon - h * 0.01), w * 0.2, fig, sky.low);
+    _temple(c, Offset(w * 0.84, horizon - h * 0.01), un * 0.2, fig, sky.low);
 
     // The meadow: two flat bands of floor.
     c.drawRect(Rect.fromLTRB(0, horizon, w, h), fill(floor));
@@ -162,11 +167,11 @@ class RestPainter extends CustomPainter {
     for (var i = 0; i < 3; i++) {
       final x = w * (0.62 + 0.13 * i) + math.sin(t * 0.05 + i * 2) * w * 0.03;
       final y = horizon + h * (0.035 + 0.025 * i);
-      _sheep(c, Offset(x, y), w * (0.016 + 0.003 * i), t + i * 3, facingLeft: i.isOdd);
+      _sheep(c, Offset(x, y), un * (0.016 + 0.003 * i), t + i * 3, facingLeft: i.isOdd);
     }
 
     // The olive tree.
-    _olive(c, Offset(w * 0.8, h * 0.74), w * 0.3, fig, floor, t);
+    _olive(c, Offset(w * 0.8, h * 0.74), un * 0.3, fig, floor, t);
 
     // Broken column with the owl.
     final owl = owlRect(size);
@@ -198,7 +203,7 @@ class RestPainter extends CustomPainter {
     _owl(c, perch, owl.width, t, fig);
 
     // Sisyphus sitting against his stone, looking out at the mountain.
-    final box = Rect.fromLTWH(w * 0.3, h * 0.8 - w * 0.3 * 0.985, w * 0.3, w * 0.3);
+    final box = Rect.fromLTWH(w * 0.45 - un * 0.15, h * 0.8 - un * 0.3 * 0.985, un * 0.3, un * 0.3);
     final breath = math.sin(t * 1.1);
     final shapes = sitter(breathe: breath);
     final u = box.width / 100;
@@ -213,7 +218,7 @@ class RestPainter extends CustomPainter {
     );
 
     // A long rest: a fire burns by the stream.
-    if (longRest) _fire(c, Offset(w * 0.68, h * 0.785), w * 0.045, t);
+    if (longRest) _fire(c, Offset(w * 0.45 + un * 0.23, h * 0.785), un * 0.045, t);
 
     // Birds by day, fireflies at night.
     if (dark) {

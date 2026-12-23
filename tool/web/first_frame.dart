@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:sisyphus/core/plan.dart';
+import 'package:sisyphus/core/stone.dart';
 
 // The home sky (Sky.home in lib/scene/vase.dart) and the vase colours.
 const day = (
@@ -31,35 +32,47 @@ const gold = '#E2AE4A', ink = '#1D1613';
 
 String n(double v) => v.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
 
+String pts(Iterable<(double, double)> p) => p.map((q) => '${n(q.$1)},${n(q.$2)}').join(' ');
+
 void main() {
   // The sky, mountain and ground, in a 1000 x 1000 box stretched over the
-  // screen (x by its width, y by its height), as HomePainter places them.
+  // painting (x by its width, y by its height), as HomePainter places them.
   const s = 1000.0;
   final g = HomeLayout.ground * s;
   final b = HomeLayout.bands;
   final prof = Plan.standard.profile(HomeLayout.samples);
   final foot = HomeLayout.footX * s, summit = HomeLayout.summitX * s, peak = HomeLayout.peakY * s;
-  final pts = <String>['${n(foot - (summit - foot) * 0.04)},${n(g)}'];
-  for (var k = 0; k < prof.length; k++) {
-    pts.add('${n(foot + (summit - foot) * k / (prof.length - 1))},${n(g - (g - peak) * prof[k])}');
+  final outline = mountainOutline(
+    prof,
+    footX: foot,
+    summitX: summit,
+    baseY: g,
+    peakY: peak,
+    backX: HomeLayout.backX * s,
+  );
+  // inciseMountain: the same line, a little inside the slope.
+  final inset = (g - peak) * 0.06;
+  final incise = <(double, double)>[];
+  final last = prof.length - 1;
+  for (var k = 2; k <= last - 1; k++) {
+    final y = g - (g - peak) * prof[k] + inset;
+    if (y > g - inset * 0.5) continue;
+    incise.add((foot + (summit - foot) * k / last, y));
   }
-  const back = [(0.18, 0.12), (0.34, 0.38), (0.5, 0.46), (0.72, 0.74), (1.0, 1.0)];
-  for (final (fx, fy) in back) {
-    pts.add('${n(summit + (HomeLayout.backX * s - summit) * fx)},${n(peak + (g - peak) * fy)}');
-  }
-  pts
-    ..add('${n(HomeLayout.backX * s)},${n(g + 2)}')
-    ..add('${n(foot - (summit - foot) * 0.04)},${n(g + 2)}');
   final land =
       '<svg class="ff-land" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">'
       '<rect class="ff-top" width="1000" height="${n(g * b[1] + 1)}"/>'
       '<rect class="ff-mid" y="${n(g * b[1])}" width="1000" height="${n(g * (b[2] - b[1]) + 1)}"/>'
       '<rect class="ff-low" y="${n(g * b[2])}" width="1000" height="${n(g * (1 - b[2]) + 1)}"/>'
-      '<polygon class="ff-fig" points="${pts.join(' ')}"/>'
+      '<polygon class="ff-fig" points="${pts(outline)}"/>'
+      '<polyline class="ff-incise" points="${pts(incise)}" fill="none" stroke-width="1.2" vector-effect="non-scaling-stroke"/>'
       '<rect class="ff-ground" y="${n(g)}" width="1000" height="${n(s - g)}"/>'
       '</svg>';
+  // The gold point at the summit (a separate dot so it stays round).
+  final summitY = HomeLayout.ground - (HomeLayout.ground - HomeLayout.peakY) * prof.last;
 
-  // Sisyphus and the stone: a square box HomeLayout.figureW of the width.
+  // Sisyphus and the stone: a square box HomeLayout.figureW of the width,
+  // 100 units across; the stone reaches past its right edge.
   final shapes = pusher();
   final parts = StringBuffer();
   for (final sh in shapes.skip(1)) {
@@ -67,22 +80,38 @@ void main() {
       case Disc(:final x, :final y, :final r):
         parts.write('<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}"/>');
       case Poly(:final points):
-        parts.write('<polygon points="${points.map((p) => '${n(p.$1)},${n(p.$2)}').join(' ')}"/>');
+        parts.write('<polygon points="${pts(points)}"/>');
     }
   }
   final stone = shapes.first as Disc;
-  // flatBoulder: the stone's shade, then its face (a disc moved toward the
-  // light), clipped to the stone; then the outline.
+  // flatBoulder: shade, the face (a disc moved toward the light), the lit
+  // facet, chips and cracks from stone.dart, clipped to the stone; then the
+  // outline. About 1.4 units to a pixel on a phone.
   const light = (-0.5, -0.6);
   final len = math.sqrt(light.$1 * light.$1 + light.$2 * light.$2);
-  final fx = stone.x + light.$1 / len * stone.r * 0.42, fy = stone.y + light.$2 / len * stone.r * 0.42;
+  final lx = light.$1 / len, ly = light.$2 / len;
+  final fx = stone.x + lx * stone.r * 0.42, fy = stone.y + ly * stone.r * 0.42;
+  final marks = stoneMarks(light: (lx, ly));
+  Iterable<(double, double)> place(List<(double, double)> p) =>
+      p.map((q) => (stone.x + q.$1 * stone.r, stone.y + q.$2 * stone.r));
+  final face = StringBuffer()
+    ..write('<circle cx="${n(fx)}" cy="${n(fy)}" r="${n(stone.r * 1.05)}" fill="${granite.base}"/>')
+    ..write('<polygon points="${pts(place(marks.facet))}" fill="${granite.lit}"/>');
+  for (final (chip, lit) in marks.chips) {
+    face.write('<polygon points="${pts(place(chip))}" fill="${lit ? granite.lit : granite.shade}"/>');
+  }
+  for (final line in marks.cracks) {
+    face.write(
+      '<polyline points="${pts(place(line))}" fill="none" stroke="$ink" stroke-width="1.4" stroke-linejoin="miter"/>',
+    );
+  }
   final figure =
-      '<svg class="ff-figure" viewBox="0 0 100 100" aria-hidden="true">'
+      '<svg class="ff-figure" viewBox="0 0 100 100" overflow="visible" aria-hidden="true">'
       '<defs><clipPath id="ff-stone"><circle cx="${n(stone.x)}" cy="${n(stone.y)}" r="${n(stone.r)}"/></clipPath></defs>'
       '<g class="ff-fig">$parts</g>'
       '<circle cx="${n(stone.x)}" cy="${n(stone.y)}" r="${n(stone.r)}" fill="${granite.shade}"/>'
-      '<circle clip-path="url(#ff-stone)" cx="${n(fx)}" cy="${n(fy)}" r="${n(stone.r * 1.05)}" fill="${granite.base}"/>'
-      '<circle cx="${n(stone.x)}" cy="${n(stone.y)}" r="${n(stone.r)}" fill="none" stroke="$ink" stroke-width="${n(math.max(1.2 * 100 / 70, stone.r * 0.025))}"/>'
+      '<g clip-path="url(#ff-stone)">$face</g>'
+      '<circle cx="${n(stone.x)}" cy="${n(stone.y)}" r="${n(stone.r)}" fill="none" stroke="$ink" stroke-width="1.7"/>'
       '</svg>';
 
   // The sun (by day) or moon (at night).
@@ -92,26 +121,44 @@ void main() {
       '<g class="ff-night"><circle r="0.8" fill="${night.body}"/><circle cx="0.36" cy="-0.14" r="0.72" fill="${night.top}"/></g>'
       '</svg>';
 
+  // Bands down the page beside the app (as _PhoneWidth paints them).
+  String bands(({String top, String mid, String low, String figure, String ground, String body}) c) {
+    String pc(double v) => '${n(v * 100)}%';
+    final g1 = pc(b[1] * HomeLayout.ground), g2 = pc(b[2] * HomeLayout.ground), g3 = pc(HomeLayout.ground);
+    return 'html,body{background:linear-gradient(${c.top} 0 $g1,${c.mid} $g1 $g2,${c.low} $g2 $g3,${c.ground} $g3)}';
+  }
+
   final w = HomeLayout.figureW;
   final css =
       '<style id="ff-style">'
-      ':root{--w:min(100vw,520px);--h:100vh}'
-      '#ff{position:fixed;top:0;bottom:0;left:50%;width:var(--w);transform:translateX(-50%);overflow:hidden;pointer-events:none}'
+      // --a: the app's width (_PhoneWidth); --w: the painting's width (all
+      // of it, or the left part on a phone on its side).
+      ':root{--a:min(100vw,520px);--w:var(--a);--h:100vh}'
+      '@media (max-height:599px) and (min-aspect-ratio:23/20){'
+      ':root{--a:min(100vw,max(520px,220vh));--w:min(calc(var(--a)*0.56),115vh)}}'
+      '${bands(day)}'
+      '#ff{position:fixed;top:0;bottom:0;left:50%;width:var(--a);transform:translateX(-50%);overflow:hidden;pointer-events:none;background:${day.ground}}'
       '#ff svg{position:absolute;display:block}'
-      '.ff-land{inset:0;width:100%;height:100%}'
+      '.ff-land{left:0;top:0;width:var(--w);height:100%}'
       '.ff-top{fill:${day.top}}.ff-mid{fill:${day.mid}}.ff-low{fill:${day.low}}.ff-fig{fill:${day.figure}}.ff-ground{fill:${day.ground}}'
+      '.ff-incise{stroke:${day.low};stroke-opacity:.5}'
       '.ff-night{display:none}'
+      '.ff-gold{position:absolute;width:7.2px;height:7.2px;border-radius:50%;background:$gold;'
+      'left:calc(var(--w)*${n(HomeLayout.summitX)} - 3.6px);top:calc(var(--h)*${n(summitY)} - 9.6px)}'
       '.ff-sun{width:calc(var(--w)*${n(HomeLayout.sunR * 2)});height:calc(var(--w)*${n(HomeLayout.sunR * 2)});'
       'left:calc(var(--w)*${n(HomeLayout.sunX - HomeLayout.sunR)});top:calc(var(--h)*${n(HomeLayout.sunY)} - var(--w)*${n(HomeLayout.sunR)})}'
       '.ff-figure{width:calc(var(--w)*${n(w)});height:calc(var(--w)*${n(w)});'
       'left:calc(var(--w)*${n(HomeLayout.footX - w * 1.04)});top:calc(var(--h)*${n(HomeLayout.ground)} - var(--w)*${n(w * 0.985)})}'
       '@media (prefers-color-scheme:dark){'
+      '${bands(night)}'
+      '#ff{background:${night.ground}}'
       '.ff-top{fill:${night.top}}.ff-mid{fill:${night.mid}}.ff-low{fill:${night.low}}.ff-fig{fill:${night.figure}}.ff-ground{fill:${night.ground}}'
+      '.ff-incise{stroke:${night.low}}'
       '.ff-day{display:none}.ff-night{display:inline}}'
       '</style>';
 
   final block =
-      '<!-- FIRST-FRAME -->\n  $css\n  <div id="ff">$land$sun$figure</div>\n  <!-- /FIRST-FRAME -->';
+      '<!-- FIRST-FRAME -->\n  $css\n  <div id="ff">$land<div class="ff-gold"></div>$sun$figure</div>\n  <!-- /FIRST-FRAME -->';
   final file = File('web/index.html');
   final html = file.readAsStringSync();
   final re = RegExp(r'<!-- FIRST-FRAME -->[\s\S]*?<!-- /FIRST-FRAME -->');

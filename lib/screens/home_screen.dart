@@ -44,8 +44,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
 
   Color _edge = Vase.clay;
 
+  List<(double, Color)> _sides = const [];
+
   @override
-  void didPopNext() => setPageColour(_edge);
+  void didPopNext() => setPageColour(_edge, bands: _sides);
 
   @override
   void didChangeDependencies() {
@@ -119,16 +121,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     final sky = Sky.home(night: night);
     final groundCol = night ? Vase.clay : Vase.ink;
     final onGround = night ? Vase.ink : Vase.bone;
-    setPageColour(_edge = sky.edge);
+    final g = HomeLayout.ground, b = HomeLayout.bands;
+    _sides = [(0.0, sky.top), (b[1] * g, sky.mid), (b[2] * g, sky.low), (g, groundCol)];
+    setPageColour(_edge = sky.edge, bands: _sides);
     return Scaffold(
       backgroundColor: groundCol,
       body: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth, h = box.maxHeight;
+          // A phone on its side: the painting on the left, the plan and
+          // Begin on the right, no quote.
+          final wide = w > h * 1.15 && h < 600;
+          final pw = wide ? math.min(w * 0.56, h * 1.15) : w;
           final figure = Offset(
-            HomeLayout.figureLeft(w) + w * HomeLayout.figureW * 0.42,
-            h * HomeLayout.ground - w * 0.08,
+            HomeLayout.figureLeft(pw) + pw * HomeLayout.figureW * 0.42,
+            h * HomeLayout.ground - pw * 0.08,
           );
+          final top = MediaQuery.paddingOf(context).top;
           return AnimatedBuilder(
             animation: _go,
             builder: (context, child) {
@@ -157,7 +166,64 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                 final profile = _lerp(_from, _to, Curves.easeInOutCubic.transform(_shape.value));
                 final plan = _plan(s);
                 final summit = DateTime.now().add(Duration(minutes: plan.total.round()));
-                return Stack(
+                final groundY = h * HomeLayout.ground;
+                final peakTop = groundY - (groundY - h * HomeLayout.peakY) * profile.last;
+                final labelRight = pw * (1 - HomeLayout.summitX) + 14 + (wide ? w - pw : 0);
+                // Where text sits on the sky: no stars there.
+                final clear = [
+                  if (!wide) Rect.fromLTWH(0, 0, w, top + 48 + h * 0.025 + 96),
+                  Rect.fromLTWH(pw * HomeLayout.summitX - 120, peakTop - 46, 120, 46),
+                ];
+                final topBar = Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      _TopButton(
+                        icon: Icons.leaderboard_outlined,
+                        label: 'Stats',
+                        color: wide ? onGround : sky.text,
+                        onTap: () => _push(const StatsScreen()),
+                      ),
+                      const Spacer(),
+                      _TopButton(
+                        icon: Icons.emoji_events_outlined,
+                        label: 'Laurels',
+                        color: wide ? onGround : sky.text,
+                        onTap: () => _push(const LaurelsScreen()),
+                      ),
+                      const Spacer(),
+                      _TopButton(
+                        icon: Icons.tune,
+                        label: 'Settings',
+                        color: wide ? onGround : sky.text,
+                        onTap: () => _push(const SettingsScreen()),
+                      ),
+                    ],
+                  ),
+                );
+                Widget title(Color c, double size) => GestureDetector(
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('Roll the stone. Rest. Roll again.')));
+                  },
+                  child: Text(
+                    'SISYPHUS',
+                    style: Type.title(c, size: size, weight: FontWeight.w700),
+                  ),
+                );
+                final foot = _Foot(
+                  settings: s,
+                  stats: stats,
+                  plan: plan,
+                  ink: onGround,
+                  ground: groundCol,
+                  night: night,
+                  onBegin: _begin,
+                  onStats: () => _push(const StatsScreen()),
+                );
+                final painting = Stack(
                   fit: StackFit.expand,
                   children: [
                     RepaintBoundary(
@@ -168,69 +234,67 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                           ground: groundCol,
                           skin: skinById(s.skin),
                           range: [for (final r in stats.recent.take(6)) planOf(r)],
+                          clear: clear,
                         ),
                       ),
                     ),
-                    // Summit: the time you'll be there.
-                    Positioned(
-                      right: w * (1 - HomeLayout.summitX) + 14,
-                      top: h * HomeLayout.peakY - 40,
-                      child: IgnorePointer(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text('SUMMIT', style: Type.label(sky.text, size: 10.5)),
-                            Text(
-                              timeOfDay(summit),
-                              style: Type.number(sky.text, size: 17, weight: FontWeight.w600),
+                  ],
+                );
+                final summitLabel = Positioned(
+                  right: labelRight,
+                  top: peakTop - 46,
+                  child: IgnorePointer(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('SUMMIT', style: Type.label(sky.text, size: 10.5)),
+                        Text(
+                          timeOfDay(summit),
+                          style: Type.number(sky.text, size: 17, weight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                if (wide) {
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Row(
+                        children: [
+                          SizedBox(width: pw, child: painting),
+                          Expanded(
+                            child: ColoredBox(
+                              color: groundCol,
+                              child: SafeArea(
+                                left: false,
+                                child: Column(
+                                  children: [
+                                    topBar,
+                                    title(onGround, 28),
+                                    Expanded(child: foot),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ),
+                      summitLabel,
+                    ],
+                  );
+                }
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    painting,
+                    summitLabel,
                     SafeArea(
                       child: Column(
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Row(
-                              children: [
-                                _TopButton(
-                                  icon: Icons.leaderboard_outlined,
-                                  label: 'Stats',
-                                  color: sky.text,
-                                  onTap: () => _push(const StatsScreen()),
-                                ),
-                                const Spacer(),
-                                _TopButton(
-                                  icon: Icons.emoji_events_outlined,
-                                  label: 'Laurels',
-                                  color: sky.text,
-                                  onTap: () => _push(const LaurelsScreen()),
-                                ),
-                                const Spacer(),
-                                _TopButton(
-                                  icon: Icons.tune,
-                                  label: 'Settings',
-                                  color: sky.text,
-                                  onTap: () => _push(const SettingsScreen()),
-                                ),
-                              ],
-                            ),
-                          ),
+                          topBar,
                           SizedBox(height: h * 0.025),
-                          GestureDetector(
-                            onLongPress: () {
-                              HapticFeedback.mediumImpact();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Roll the stone. Rest. Roll again.')),
-                              );
-                            },
-                            child: Text(
-                              'SISYPHUS',
-                              style: Type.title(sky.text, size: 36, weight: FontWeight.w700),
-                            ),
-                          ),
+                          title(sky.text, 36),
                           const SizedBox(height: 6),
                           Text(
                             'One must imagine Sisyphus happy.',
@@ -248,21 +312,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: h * HomeLayout.ground,
+                      top: groundY,
                       bottom: 0,
-                      child: SafeArea(
-                        top: false,
-                        child: _Foot(
-                          settings: s,
-                          stats: stats,
-                          plan: plan,
-                          ink: onGround,
-                          ground: groundCol,
-                          night: night,
-                          onBegin: _begin,
-                          onStats: () => _push(const StatsScreen()),
-                        ),
-                      ),
+                      child: SafeArea(top: false, child: foot),
                     ),
                   ],
                 );
@@ -303,6 +355,7 @@ class HomePainter extends CustomPainter {
     required this.ground,
     required this.skin,
     this.range = const [],
+    this.clear = const [],
   });
 
   final List<double> profile;
@@ -312,6 +365,9 @@ class HomePainter extends CustomPainter {
 
   /// Past sessions, newest first: a faint range behind.
   final List<Plan> range;
+
+  /// Where text sits on the sky (no stars there).
+  final List<Rect> clear;
 
   @override
   void paint(Canvas c, Size size) {
@@ -325,6 +381,7 @@ class HomePainter extends CustomPainter {
       bodyAt: const Offset(HomeLayout.sunX, HomeLayout.sunY / HomeLayout.ground),
       bodyR: w * HomeLayout.sunR,
       still: true,
+      clear: clear,
     );
     // Your range, faint, behind the next mountain: oldest at the back.
     final faint = mix(sky.low, sky.figure, 0.2);
@@ -332,7 +389,7 @@ class HomePainter extends CustomPainter {
       final p = range[i];
       final mw = w * (0.24 + 0.05 * math.min(1, p.total / 180));
       final x0 = w * (0.02 + 0.13 * i) + w * 0.05 * hash(i * 7);
-      final mh = h * (0.07 + 0.08 * math.min(1, p.total / 200));
+      final mh = h * 0.16;
       c.drawPath(
         planMountain(
           p.profile(24, seed: i + 3),
@@ -368,7 +425,7 @@ class HomePainter extends CustomPainter {
       color: fade(sky.low, 0.5),
     );
     // A gold point at the summit.
-    c.drawCircle(Offset(summitX, peakY - 6), 3.6, fill(Vase.gold));
+    c.drawCircle(Offset(summitX, groundY - (groundY - peakY) * profile.last - 6), 3.6, fill(Vase.gold));
     // The ground: the vase's dark foot.
     c.drawRect(Rect.fromLTRB(0, groundY, w, h), fill(ground));
     // Sisyphus and his stone at the foot.
@@ -450,7 +507,7 @@ class _Foot extends StatelessWidget {
           child: Column(
             children: [
               SizedBox(height: tight ? 4 : 8),
-              KeyBand(color: ink.withValues(alpha: 0.35), height: 14, unit: 2.6),
+              KeyBand(color: ink.withValues(alpha: 0.6), height: 14, unit: 2.6),
               SizedBox(height: tight ? 2 : 6),
               Row(
                 children: [
@@ -549,9 +606,9 @@ class _Preset extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             children: [
-              Text(name.toUpperCase(), style: Type.label(ink.withValues(alpha: on ? 1 : 0.6), size: 11.5)),
+              Text(name.toUpperCase(), style: Type.label(ink.withValues(alpha: on ? 1 : 0.82), size: 11.5)),
               const SizedBox(height: 1),
-              Text(sub, style: Type.text(ink.withValues(alpha: on ? 0.85 : 0.5), size: 12)),
+              Text(sub, style: Type.text(ink.withValues(alpha: on ? 0.9 : 0.74), size: 12)),
               const SizedBox(height: 4),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),

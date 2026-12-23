@@ -242,8 +242,13 @@ class _ClimbScreenState extends State<ClimbScreen> {
           );
         }
         final day = s.overall(now);
+        final short = MediaQuery.sizeOf(context).height < 560;
         final sky = Sky.at(day, night: dark);
-        setPageColour(sky.edge);
+        // The sky's bands and the slope, carried out beside a wide window.
+        setPageColour(
+          sky.edge,
+          bands: [(0.0, sky.top), (0.17, sky.mid), (0.285, sky.low), (0.36, sky.figure)],
+        );
         ascent
           ..skin = skin
           ..plan = _plan
@@ -308,26 +313,30 @@ class _ClimbScreenState extends State<ClimbScreen> {
                 SafeArea(
                   child: Column(
                     children: [
-                      const SizedBox(height: 10),
+                      SizedBox(height: short ? 2 : 10),
                       _TimerPill(
                         session: s,
                         now: now,
                         onTap: _exp.togglePause,
                         ink: sky.text,
+                        compact: short,
                         sound: settings.sound,
                         onSound: () => settings.sound = !settings.sound,
                       ),
-                      const Spacer(),
+                      // Lines from the story: under the timer, clear of
+                      // Sisyphus and his stone.
+                      SizedBox(height: short ? 4 : 10),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 300),
                         child: _bubble == null
                             ? const SizedBox(height: 44)
                             : _Bubble(key: ValueKey(_bubble), text: _bubble!),
                       ),
-                      const SizedBox(height: 14),
+                      const Spacer(),
                       _Controls(
                         resting: resting,
                         night: dark,
+                        compact: short,
                         onExit: _exit,
                         onSkip: () {
                           HapticFeedback.selectionClick();
@@ -335,7 +344,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
                         },
                         onMiddle: resting ? () => setState(() => _breathing = true) : _shove,
                       ),
-                      const SizedBox(height: 18),
+                      SizedBox(height: short ? 6 : 18),
                     ],
                   ),
                 ),
@@ -365,8 +374,9 @@ class _TimerPill extends StatefulWidget {
     required this.ink,
     required this.sound,
     required this.onSound,
+    this.compact = false,
   });
-  final bool sound;
+  final bool sound, compact;
   final VoidCallback onSound;
   final Session session;
   final DateTime now;
@@ -465,7 +475,7 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const SizedBox(height: 10),
+                      SizedBox(height: widget.compact ? 2 : 10),
                       Text(
                         label,
                         style: Type.label(
@@ -480,11 +490,12 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
                           fit: BoxFit.scaleDown,
                           child: Text(
                             clock(session.remaining(now)),
-                            style: Type.number(fg, size: 84, weight: FontWeight.w500).copyWith(
-                              height: 1.05,
-                              shadows: shadow,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
+                            style: Type.number(fg, size: widget.compact ? 52 : 84, weight: FontWeight.w500)
+                                .copyWith(
+                                  height: 1.05,
+                                  shadows: shadow,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
                           ),
                         ),
                       ),
@@ -503,7 +514,7 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
                           ],
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: widget.compact ? 4 : 8),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 400),
                         child: Text(
@@ -540,8 +551,9 @@ class _Controls extends StatelessWidget {
     required this.onExit,
     required this.onSkip,
     required this.onMiddle,
+    this.compact = false,
   });
-  final bool resting, night;
+  final bool resting, night, compact;
   final VoidCallback onExit, onSkip, onMiddle;
 
   @override
@@ -549,14 +561,15 @@ class _Controls extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        _GlassButton(icon: Icons.close, label: 'Exit', onTap: onExit),
+        _GlassButton(icon: Icons.close, label: 'Exit', onTap: onExit, compact: compact),
         _GlassButton(
           icon: resting ? Icons.air : Icons.bolt,
           label: resting ? 'Breathe' : 'Motivate',
           onTap: onMiddle,
           big: true,
+          compact: compact,
         ),
-        _GlassButton(icon: Icons.skip_next_rounded, label: 'Skip', onTap: onSkip),
+        _GlassButton(icon: Icons.skip_next_rounded, label: 'Skip', onTap: onSkip, compact: compact),
       ],
     );
   }
@@ -565,15 +578,21 @@ class _Controls extends StatelessWidget {
 /// A flat round button: an ink disc with an incised bone ring (the middle
 /// one is gold). Reads on the slope and the meadow, by day and night.
 class _GlassButton extends StatelessWidget {
-  const _GlassButton({required this.icon, required this.label, required this.onTap, this.big = false});
+  const _GlassButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.big = false,
+    this.compact = false,
+  });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool big;
+  final bool big, compact;
 
   @override
   Widget build(BuildContext context) {
-    final d = big ? 74.0 : 58.0;
+    final d = compact ? (big ? 58.0 : 48.0) : (big ? 74.0 : 58.0);
     final ring = big ? Vase.gold : Vase.bone.withValues(alpha: 0.5);
     return Semantics(
       button: true,

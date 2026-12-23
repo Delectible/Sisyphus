@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import '../core/laurels.dart';
 import '../core/plan.dart';
+import '../core/stone.dart';
 import 'kit.dart';
 
 /// The painted world: every scene is a flat vase painting in a few tones.
@@ -130,7 +131,16 @@ class Sky {
 
 /// Flat sky in three hard-edged bands over [r], stars, and the sun or moon
 /// at [bodyAt] (fraction of [r]) with radius [bodyR] (pixels).
-void paintSky(Canvas c, Rect r, Sky s, double t, {Offset? bodyAt, double? bodyR, bool still = false}) {
+void paintSky(
+  Canvas c,
+  Rect r,
+  Sky s,
+  double t, {
+  Offset? bodyAt,
+  double? bodyR,
+  bool still = false,
+  List<Rect> clear = const [],
+}) {
   final b = HomeLayout.bands;
   final y1 = r.top + r.height * b[1], y2 = r.top + r.height * b[2];
   c.drawRect(Rect.fromLTRB(r.left, r.top, r.right, y1 + 0.5), fill(s.top));
@@ -141,6 +151,8 @@ void paintSky(Canvas c, Rect r, Sky s, double t, {Offset? bodyAt, double? bodyR,
     for (var i = 0; i < 48; i++) {
       final x = r.left + hash(3000 + i) * r.width;
       final y = r.top + math.pow(hash(4000 + i), 1.5) * r.height * 0.8;
+      // Never through text.
+      if (clear.any((k) => k.inflate(6).contains(Offset(x, y)))) continue;
       final tw = still ? 0.8 : 0.6 + 0.4 * math.sin(t * (0.5 + hash(i) * 1.2) + i);
       p.color = fade(Vase.bone, s.stars * tw * (0.4 + 0.6 * hash(i * 31)));
       final size = 0.7 + hash(5000 + i) * 1.2;
@@ -180,24 +192,19 @@ Path planMountain(
   required double peakY,
   required double backX,
 }) {
-  final n = profile.length - 1;
-  final path = Path()..moveTo(footX - (summitX - footX) * 0.04, baseY);
-  for (var k = 0; k <= n; k++) {
-    final x = footX + (summitX - footX) * k / n;
-    final y = baseY - (baseY - peakY) * profile[k];
+  final pts = mountainOutline(
+    profile,
+    footX: footX,
+    summitX: summitX,
+    baseY: baseY,
+    peakY: peakY,
+    backX: backX,
+  );
+  final path = Path()..moveTo(pts.first.$1, pts.first.$2);
+  for (final (x, y) in pts.skip(1)) {
     path.lineTo(x, y);
   }
-  // The far side: steeper, a couple of shoulders.
-  final drop = baseY - peakY;
-  const back = [(0.18, 0.12), (0.34, 0.38), (0.5, 0.46), (0.72, 0.74), (1.0, 1.0)];
-  for (final (fx, fy) in back) {
-    path.lineTo(summitX + (backX - summitX) * fx, peakY + drop * fy);
-  }
-  path
-    ..lineTo(backX, baseY + 2)
-    ..lineTo(footX - (summitX - footX) * 0.04, baseY + 2)
-    ..close();
-  return path;
+  return path..close();
 }
 
 /// A point on the plan mountain's face at time fraction [u].
@@ -208,7 +215,7 @@ Offset planPoint(
   required double summitX,
   required double baseY,
   required double peakY,
-}) => Offset(footX + (summitX - footX) * u, baseY - (baseY - peakY) * plan.heightAt(u));
+}) => Offset(footX + (summitX - footX) * plan.xAt(u), baseY - (baseY - peakY) * plan.heightAt(u));
 
 /// Incised line work on the mountain: a line just inside the face, and
 /// ticks where the rests are.
@@ -259,8 +266,9 @@ void paintShapes(Canvas c, List<Shape> shapes, Rect box, Color color, {bool flip
 }
 
 /// The boulder, flat: its stone, a hard-edged shadow on the side away
-/// from [light], a lit sliver, speckles turning with [roll], an incised
-/// outline.
+/// from [light], the broken edge of a lit facet, angular chips and cracks
+/// turning with [roll], an ink outline. The marks come from stone.dart (the
+/// web's first picture draws the same ones).
 void flatBoulder(
   Canvas c,
   Offset center,
@@ -271,90 +279,42 @@ void flatBoulder(
   Color outline = Vase.ink,
   double spin = 0,
 }) {
-  final rect = Rect.fromCircle(center: center, radius: r);
-  final disc = Path()..addOval(rect);
-  c.drawCircle(center, r, fill(skin.base));
+  final disc = Path()..addOval(Rect.fromCircle(center: center, radius: r));
+  final lightDir = light / light.distance;
+  c.drawCircle(center, r, fill(skin.shade));
   c.save();
   c.clipPath(disc);
-  // Shadow: the disc minus a copy moved toward the light.
-  final lightDir = light / light.distance;
-  c.drawPath(
-    Path.combine(
-      PathOperation.difference,
-      disc,
-      Path()..addOval(Rect.fromCircle(center: center + lightDir * (r * 0.42), radius: r * 1.05)),
-    ),
-    fill(skin.shade),
+  // The face: a disc moved toward the light; what's left is the shadow.
+  c.drawCircle(center + lightDir * (r * 0.42), r * 1.05, fill(skin.base));
+  final marks = stoneMarks(
+    roll: roll,
+    spin: spin,
+    light: (lightDir.dx, lightDir.dy),
+    veined: skin.veined,
+    metal: skin.metal,
   );
-  // Lit sliver.
-  c.drawPath(
-    Path.combine(
-      PathOperation.difference,
-      Path()..addOval(Rect.fromCircle(center: center + lightDir * (r * 0.38), radius: r * 0.5)),
-      Path()..addOval(Rect.fromCircle(center: center + lightDir * (r * 0.26), radius: r * 0.5)),
-    ),
-    fill(skin.lit),
-  );
-  // Speckles or veins, turning with the roll.
-  final cr = math.cos(roll), sr = math.sin(roll);
-  final cs = math.cos(spin), ss = math.sin(spin);
-  Offset? onSphere(double lat, double lon) {
-    final x = math.cos(lat) * math.sin(lon);
-    final y = math.sin(lat);
-    final z = math.cos(lat) * math.cos(lon);
-    final y2 = y * cr + z * sr;
-    final z2 = -y * sr + z * cr;
-    if (z2 <= 0.08) return null;
-    return center + Offset((x * cs - y2 * ss) * r, -(x * ss + y2 * cs) * r);
+  Path poly(List<(double, double)> pts) {
+    final p = Path()..moveTo(center.dx + pts.first.$1 * r, center.dy + pts.first.$2 * r);
+    for (final (x, y) in pts.skip(1)) {
+      p.lineTo(center.dx + x * r, center.dy + y * r);
+    }
+    return p..close();
   }
 
-  if (skin.veined) {
-    for (var k = 0; k < 5; k++) {
-      final lat0 = (hash(77 + k * 31) - 0.5) * 2.2;
-      final lon0 = hash(99 + k * 37) * math.pi * 2;
-      final path = Path();
-      var started = false;
-      for (var j = 0; j < 20; j++) {
-        final pt = onSphere(lat0 + math.sin(j * 0.6 + k) * 0.22, lon0 + j * 0.13);
-        if (pt == null) {
-          started = false;
-          continue;
-        }
-        started ? path.lineTo(pt.dx, pt.dy) : path.moveTo(pt.dx, pt.dy);
-        started = true;
-      }
-      c.drawPath(path, stroke(fade(skin.shade, 0.6), r * 0.012));
-    }
-  } else {
-    final dots = Paint();
-    for (var i = 0; i < (skin.metal ? 10 : 30); i++) {
-      final pt = onSphere(math.asin(hash(1100 + i) * 2 - 1), hash(1200 + i) * math.pi * 2);
-      if (pt == null) continue;
-      final size = r * (0.025 + 0.06 * hash(1300 + i));
-      dots.color = hash(1400 + i) < 0.6 ? skin.shade : skin.lit;
-      c.drawCircle(pt, size, dots);
-    }
+  c.drawPath(poly(marks.facet), fill(skin.lit));
+  for (final (pts, lit) in marks.chips) {
+    c.drawPath(poly(pts), fill(lit ? skin.lit : skin.shade));
   }
-  // Two cracks, incised.
-  for (var k = 0; k < 2; k++) {
-    final lat0 = (hash(11 + k * 17) - 0.5) * 1.6;
-    final lon0 = hash(11 + k * 29) * math.pi * 2;
-    final path = Path();
-    var started = false;
-    for (var j = 0; j < 7; j++) {
-      final pt = onSphere(lat0 + j * 0.09, lon0 + math.sin(j * 1.7 + k) * 0.08);
-      if (pt == null) {
-        started = false;
-        continue;
-      }
-      started ? path.lineTo(pt.dx, pt.dy) : path.moveTo(pt.dx, pt.dy);
-      started = true;
+  for (final line in marks.cracks) {
+    final p = Path()..moveTo(center.dx + line.first.$1 * r, center.dy + line.first.$2 * r);
+    for (final (x, y) in line.skip(1)) {
+      p.lineTo(center.dx + x * r, center.dy + y * r);
     }
-    c.drawPath(path, stroke(outline, math.max(1, r * 0.014)));
-  }
-  if (skin.metal) {
-    final hl = center + lightDir * (r * 0.5);
-    c.drawCircle(hl, r * 0.09, fill(fade(Vase.bone, 0.9)));
+    c.drawPath(
+      p,
+      stroke(skin.veined ? fade(skin.shade, 0.7) : outline, math.max(1, r * (skin.veined ? 0.012 : 0.02)))
+        ..strokeJoin = StrokeJoin.miter,
+    );
   }
   c.restore();
   c.drawCircle(center, r, stroke(outline, math.max(1.2, r * 0.025)));

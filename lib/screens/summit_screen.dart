@@ -162,7 +162,9 @@ class _SummitScreenState extends State<SummitScreen> {
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, box) {
-          final sceneH = box.maxHeight * 0.44;
+          // A phone on its side keeps a taller painting (the page scrolls).
+          final short = box.maxWidth > box.maxHeight;
+          final sceneH = box.maxHeight * (short ? 0.9 : 0.44);
           return SingleChildScrollView(
             child: Column(
               children: [

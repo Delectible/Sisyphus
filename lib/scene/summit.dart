@@ -32,7 +32,7 @@ class SummitPainter extends CustomPainter {
     // The sun going down (or the moon up) right behind him, so he stands
     // out black against it (terracotta against the moon at night).
     final summitX = w * 0.62, peakY = h * 0.5;
-    final bw = w * 0.24;
+    final bw = math.min(w * 0.24, h * 0.42);
     paintSky(
       c,
       Offset.zero & size,
@@ -40,6 +40,7 @@ class SummitPainter extends CustomPainter {
       t,
       bodyAt: Offset((summitX - bw * 0.1) / w, (peakY - bw * 0.5) / h),
       bodyR: bw * 0.78,
+      clear: [Rect.fromLTWH(0, 0, w, h * 0.3)],
     );
 
     // The sea of cloud: flat bands drifting slowly.

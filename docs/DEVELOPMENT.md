@@ -40,7 +40,9 @@ don't keep (CI does the same), then `flutter pub get`.
   Still scenes redraws once a second). Everything is a flat vase painting:
   `vase.dart` has the palette, the session sky (`Sky.at(progress)`: dawn,
   noon, dusk, stars; night is red-figure on black), the plan mountain,
-  the flat boulder and the Greek key; `kit.dart` the small helpers.
+  the flat boulder (its chips and cracks come from `lib/core/stone.dart`,
+  pure Dart, so `tool/web/first_frame.dart` draws the same stone) and the
+  Greek key; `kit.dart` the small helpers.
   Text on a scene uses `Sky.text` (ink or bone, whichever reads).
 - `lib/widgets/range.dart`: the Ledger's range (one mountain per finished
   session) and the week frieze.
