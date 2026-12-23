@@ -125,7 +125,9 @@ void main() {
   String bands(({String top, String mid, String low, String figure, String ground, String body}) c) {
     String pc(double v) => '${n(v * 100)}%';
     final g1 = pc(b[1] * HomeLayout.ground), g2 = pc(b[2] * HomeLayout.ground), g3 = pc(HomeLayout.ground);
-    return 'html,body{background:linear-gradient(${c.top} 0 $g1,${c.mid} $g1 $g2,${c.low} $g2 $g3,${c.ground} $g3)}';
+    // On html only: a body background would paint over #ff (z-index -1).
+    return 'html{background:linear-gradient(${c.top} 0 $g1,${c.mid} $g1 $g2,${c.low} $g2 $g3,${c.ground} $g3)}'
+        'body{background:transparent}';
   }
 
   final w = HomeLayout.figureW;
