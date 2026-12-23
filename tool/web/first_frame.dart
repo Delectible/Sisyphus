@@ -133,11 +133,14 @@ void main() {
       '<style id="ff-style">'
       // --a: the app's width (_PhoneWidth); --w: the painting's width (all
       // of it, or the left part on a phone on its side).
-      ':root{--a:min(100vw,520px);--w:var(--a);--h:100vh}'
+      // --vh: the visible height's hundredth (dvh, so a phone's address bar
+      // doesn't push the figure below the ground line; vh where unknown).
+      ':root{--vh:1vh;--a:min(100vw,520px);--w:var(--a);--h:calc(var(--vh)*100)}'
+      '@supports (height:1dvh){:root{--vh:1dvh}}'
       '@media (max-height:599px) and (min-aspect-ratio:23/20){'
-      ':root{--a:min(100vw,max(520px,220vh));--w:min(calc(var(--a)*0.56),115vh)}}'
+      ':root{--a:min(100vw,max(520px,calc(var(--vh)*220)));--w:min(calc(var(--a)*0.56),calc(var(--vh)*115))}}'
       '${bands(day)}'
-      '#ff{position:fixed;top:0;bottom:0;left:50%;width:var(--a);transform:translateX(-50%);overflow:hidden;pointer-events:none;background:${day.ground}}'
+      '#ff{position:fixed;z-index:-1;top:0;bottom:0;left:50%;width:var(--a);transform:translateX(-50%);overflow:hidden;pointer-events:none;background:${day.ground}}'
       '#ff svg{position:absolute;display:block}'
       '.ff-land{left:0;top:0;width:var(--w);height:100%}'
       '.ff-top{fill:${day.top}}.ff-mid{fill:${day.mid}}.ff-low{fill:${day.low}}.ff-fig{fill:${day.figure}}.ff-ground{fill:${day.ground}}'
