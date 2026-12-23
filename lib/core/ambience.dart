@@ -51,7 +51,9 @@ class Ambience {
   }
 
   Future<AudioPlayer> _makePlayer() async {
-    final p = AudioPlayer();
+    final p = AudioPlayer()
+      // Nothing reads the position; the default updater polls it every frame.
+      ..positionUpdater = null;
     await p.setReleaseMode(ReleaseMode.loop);
     await p.setVolume(0);
     await p.setAudioContext(

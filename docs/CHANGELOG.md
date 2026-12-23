@@ -34,3 +34,7 @@ Requests by number, newest last.
    below ~80 Hz for phone speakers, slow swells of a few dB, a minute-long
    seamless loop). Motivate: dropped "Zeus is watching" and "The gods
    tremble" (now "Keep rolling", "Almost there").
+6. **0.2.2** Upkeep from the hub's review: CI pins Flutter 3.47.9 (3.50
+   broke Darkroom's unpinned build); the wind player no longer polls its
+   position every frame (battery); the iPhone build picks Xcode 27, needed
+   for App Store uploads from April 2027. Planner made (hub method).

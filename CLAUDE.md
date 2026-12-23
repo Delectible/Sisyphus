@@ -31,6 +31,11 @@ Same workflow as Darkroom (Delectible/Darkroom).
 - `appstore-release.yml` only on "release to iPhone", after checking App
   Store Connect; never cancel a submission in review.
 - `play-listing.yml` only when asked.
+- CI pins Flutter (`flutter-version` in `build-apk.yml`, matching
+  `pubspec.lock`); move up on purpose. 3.50 needs `material_ui` and Java 21.
+- **April 2027:** App Store Connect only takes builds made with the iOS 27
+  SDK (Xcode 27) or later. The `ios` job pins Xcode 27 (`XCODE_MAJOR`) and
+  warns if the SDK is older; check the log's "iOS SDK" line.
 
 ## Never
 

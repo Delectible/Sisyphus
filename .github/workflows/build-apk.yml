@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { channel: stable, flutter-version: '3.47.9', cache: true }
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { channel: stable, flutter-version: '3.47.9', cache: true }
       # flutter create re-resolves dependencies and ignores pubspec.lock (it
       # pulled in shared_preferences_android 2.5.0, whose JNI calls R8 strips:
       # the app hung at launch). Put the locked versions back.
@@ -84,10 +84,21 @@ jobs:
   ios:
     if: (github.event_name == 'workflow_dispatch' && inputs.ios) || (github.event_name == 'push' && (!github.event.repository.private || contains(github.event.head_commit.message, '[ios]')))
     runs-on: macos-latest
+    env:
+      XCODE_MAJOR: '27'
     steps:
       - uses: actions/checkout@v4
+      - name: Pick Xcode ${{ env.XCODE_MAJOR }}
+        run: |
+          app=$(ls -d /Applications/Xcode_${XCODE_MAJOR}*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$app" ]; then sudo xcode-select -s "$app/Contents/Developer"
+          else echo "::warning::No Xcode $XCODE_MAJOR on this runner image; using the default ($(xcode-select -p))."; fi
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          if [ "${sdk%%.*}" -lt 27 ]; then echo "::warning::Built with the iOS $sdk SDK. From April 2027 App Store Connect only takes builds made with the iOS 27 SDK (Xcode 27) or later."; fi
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, cache: true }
+        with: { channel: stable, flutter-version: '3.47.9', cache: true }
       - name: Fill in the Xcode project
         run: |
           flutter create --org $ORG --project-name $APP --platforms ios .
