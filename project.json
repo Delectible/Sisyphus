@@ -1,0 +1,10 @@
+{
+  "name": "Sisyphus",
+  "id": "sisyphus",
+  "appId": "com.dingo.sisyphus",
+  "site": "sisyphus.dingodigital.app",
+  "about": "A focus timer with a myth in it.",
+  "colour": "#B0502F",
+  "public": true,
+  "apps": true
+}

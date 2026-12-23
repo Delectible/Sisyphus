@@ -27,6 +27,8 @@ dependencies:
   # Share the summit card.
   share_plus: ^13.3.1
   path_provider: ^2.1.6
+  # Browser version: notifications, tab title, Web Audio (lib/core/browser_web.dart).
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

@@ -11,6 +11,7 @@ Writes:
            Android 13+ themed icons), legacy icon for API 24-25, status-bar
            notification glyph, launch-screen mark.
   iOS      single-size 1024 AppIcon.
+  Web      favicon, 192/512 icons and maskable versions (web/).
   Play     512 icon + 1024x500 feature graphic (fastlane/metadata/android/en-AU/images).
   GitHub   docs/social_preview.png (1280x640).
 """
@@ -141,6 +142,11 @@ def main():
                    'info': {'author': 'xcode', 'version': 1}}, f, indent=2)
     # Play store icon.
     save(mark(512).convert('RGB'), 'fastlane', 'metadata', 'android', 'en-AU', 'images', 'icon.png')
+    # Web: favicon and the install icons (maskable: full bleed, safe zone in the middle).
+    save(mark(128).resize((32, 32), Image.LANCZOS), 'web', 'favicon.png')
+    for n in (192, 512):
+        save(mark(n * 2).resize((n, n), Image.LANCZOS).convert('RGB'), 'web', 'icons', f'Icon-{n}.png')
+        save(mark(n * 2, k=0.8).resize((n, n), Image.LANCZOS).convert('RGB'), 'web', 'icons', f'Icon-maskable-{n}.png')
     # Android legacy + adaptive.
     dens = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
     for name, k in dens.items():

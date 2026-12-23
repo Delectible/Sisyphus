@@ -37,6 +37,22 @@ Same workflow as Darkroom (Delectible/Darkroom).
   SDK (Xcode 27) or later. The `ios` job pins Xcode 27 (`XCODE_MAJOR`) and
   warns if the SDK is older; check the log's "iOS SDK" line.
 
+## Browser
+
+- sisyphus.dingodigital.app is the same app built for the web
+  (`flutter build web --release`, then `node tool/deploy.mjs`: a
+  Cloudflare Worker named `sisyphus`, address in `project.json`). Put it
+  live with every push to `main`, after the build's `check` job passes.
+- Web-only code lives in `lib/core/browser_web.dart` (notifications through
+  `web/sw.js`, countdown in the tab title, wind through Web Audio,
+  downloads); `browser_stub.dart` keeps the phones untouched. Branch on
+  `kIsWeb`, never on `dart:io`'s Platform (it throws in a browser).
+- `web/flutter_bootstrap.js` leaves out Flutter's own service worker on
+  purpose (it unregisters itself and `sw.js` with it).
+- Limits of a page: alerts only while the page is open (a locked phone
+  pauses it); a hidden tab's timers can run up to a minute late unless
+  the wind is playing.
+
 ## Never
 
 - The Debug password; the upload key.

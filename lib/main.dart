@@ -11,7 +11,11 @@ import 'core/stats.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  try {
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  } catch (_) {
+    // Browsers mostly can't lock the screen's turn.
+  }
   final prefs = await SharedPreferences.getInstance();
   await Alerts.instance.init();
   final settings = Settings(prefs);

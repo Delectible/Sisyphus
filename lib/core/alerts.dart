@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'browser.dart' as browser;
 import 'session.dart';
 
 /// "Phase over" notifications, scheduled ahead for every phase end so they
@@ -63,6 +66,11 @@ class Alerts {
       (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   Future<void> init() async {
+    if (kIsWeb) {
+      browser.startBrowser();
+      _ready = true;
+      return;
+    }
     if (!_supported) return;
     try {
       await _plugin.initialize(
@@ -84,6 +92,10 @@ class Alerts {
   /// Asks for permission the first time a session starts.
   Future<void> ask() async {
     if (!_ready) return;
+    if (kIsWeb) {
+      await browser.askNotify();
+      return;
+    }
     try {
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) {
@@ -108,6 +120,7 @@ class Alerts {
   }
 
   Future<bool> exactAllowed() async {
+    if (kIsWeb) return true;
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android == null) return true;
     try {
@@ -122,6 +135,7 @@ class Alerts {
   /// (alerting when [alerts]); otherwise plain alerts at each phase end.
   Future<void> schedule(Session? s, {required bool alerts, required bool countdown}) async {
     if (!_ready) return;
+    if (kIsWeb) return _scheduleWeb(s, alerts: alerts, countdown: countdown);
     try {
       await _plugin.cancelAll();
       if (s == null || s.finished) return;
@@ -175,6 +189,43 @@ class Alerts {
   }
 
   static const _liveId = 100;
+
+  // Browser: a timer per phase end while the page is open, and the time
+  // left in the tab title (the browser's stand-in for the live countdown).
+  final _timers = <Timer>[];
+  Timer? _title;
+  static const _page = 'Sisyphus';
+
+  void _scheduleWeb(Session? s, {required bool alerts, required bool countdown}) {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _timers.clear();
+    _title?.cancel();
+    _title = null;
+    browser.setTitle(_page);
+    if (s == null || s.finished) return;
+    if (countdown) {
+      void show() => browser.setTitle(_tab(s, DateTime.now()));
+      show();
+      _title = Timer.periodic(const Duration(seconds: 1), (_) => show());
+    }
+    if (!alerts) return;
+    final now = DateTime.now();
+    for (final u in s.upcoming()) {
+      if (!u.at.isAfter(now)) continue;
+      final (title, body) = _text(s, u.index);
+      _timers.add(Timer(u.at.difference(now), () => browser.notify(title, body)));
+    }
+  }
+
+  String _tab(Session s, DateTime now) {
+    if (s.finished) return _page;
+    if (s.waiting) return '${s.phase == Phase.rest ? 'Ready to rest' : 'The stone waits'} · $_page';
+    final name = s.phase == Phase.ascent ? 'Ascending' : (s.isLongRest() ? 'Long rest' : 'Resting');
+    final left = _mmss(s.remaining(now));
+    return s.paused ? 'Paused · $left · $_page' : '$left · $name · $_page';
+  }
 
   /// The live notification's text right now.
   (String, String) _now(Session s, DateTime now) {

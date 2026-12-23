@@ -1,5 +1,4 @@
-import 'dart:io' show Platform;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/alerts.dart';
@@ -10,6 +9,9 @@ import '../core/settings.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
 import 'summit_screen.dart';
+
+/// The Android app (not Android's browser).
+bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -111,14 +113,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             SwitchListTile(
               title: const Text('Alerts'),
-              subtitle: const Text('A notification when a phase ends and the app is closed.'),
+              subtitle: const Text(
+                kIsWeb
+                    ? 'A notification when a phase ends, while this page is open.'
+                    : 'A notification when a phase ends and the app is closed.',
+              ),
               value: s.alerts,
               onChanged: (v) {
                 s.alerts = v;
                 if (v) Alerts.instance.ask();
               },
             ),
-            if (Platform.isAndroid && s.alerts)
+            if (_android && s.alerts)
               FutureBuilder<bool>(
                 future: Alerts.instance.exactAllowed(),
                 builder: (context, snap) => snap.data == false
@@ -135,10 +141,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       )
                     : const SizedBox(),
               ),
-            if (Platform.isAndroid)
+            if (_android || kIsWeb)
               SwitchListTile(
-                title: const Text('Countdown in notifications'),
-                subtitle: const Text('The time left, live in the notification shade.'),
+                title: const Text(kIsWeb ? 'Countdown in the tab' : 'Countdown in notifications'),
+                subtitle: const Text(
+                  kIsWeb
+                      ? 'The time left, in the browser tab\'s title.'
+                      : 'The time left, live in the notification shade.',
+                ),
                 value: s.countdown,
                 onChanged: (v) {
                   s.countdown = v;

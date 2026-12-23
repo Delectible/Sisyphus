@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'core/ambience.dart';
@@ -47,7 +48,9 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final shown = state == AppLifecycleState.resumed;
+    // In a browser "inactive" is another window in front; the page is
+    // still in view.
+    final shown = state == AppLifecycleState.resumed || (kIsWeb && state == AppLifecycleState.inactive);
     widget.expedition.setForeground(shown);
     if (state == AppLifecycleState.resumed || state == AppLifecycleState.paused) {
       Ambience.instance.suspend(!shown);
@@ -72,12 +75,43 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
           home: _home,
           builder: (context, child) => Stack(
             children: [
-              child!,
+              kIsWeb ? _PhoneWidth(child: child!) : child!,
               LaurelBanner(watch: widget.laurels),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Browser on a wide screen: the app keeps its phone shape, centred, with
+/// the page colour either side.
+class _PhoneWidth extends StatelessWidget {
+  const _PhoneWidth({required this.child});
+
+  final Widget child;
+  static const _max = 520.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth <= _max) return child;
+        final mq = MediaQuery.of(context);
+        return ColoredBox(
+          color: Palette.of(context).background,
+          child: Center(
+            child: SizedBox(
+              width: _max,
+              child: MediaQuery(
+                data: mq.copyWith(size: Size(_max, mq.size.height)),
+                child: ClipRect(child: child),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

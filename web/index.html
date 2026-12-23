@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sisyphus: a focus timer</title>
+  <meta name="description" content="A focus timer with a myth in it. Push the boulder up for a focus block, rest in the valley, reach the summit. Free, no account, nothing collected.">
+  <meta name="theme-color" content="#F3EEE4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121318" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Sisyphus: a focus timer">
+  <meta property="og:description" content="One must imagine Sisyphus happy. A focus timer with a myth in it.">
+  <meta property="og:image" content="https://sisyphus.dingodigital.app/icons/Icon-512.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Sisyphus">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; height: 100%; background: #F3EEE4; }
+    @media (prefers-color-scheme: dark) { html, body { background: #121318; } }
+    #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #load img { width: 96px; height: 96px; border-radius: 22px; animation: breathe 2.4s ease-in-out infinite; }
+    @keyframes breathe { 50% { transform: scale(0.94); opacity: 0.8; } }
+  </style>
+</head>
+<body>
+  <div id="load"><img src="icons/Icon-192.png" alt=""></div>
+  <noscript>Sisyphus needs JavaScript to run.</noscript>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

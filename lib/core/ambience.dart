@@ -5,7 +5,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
+
+import 'browser.dart' as browser;
 
 class Ambience {
   Ambience._();
@@ -17,6 +20,7 @@ class Ambience {
   double _vol = 0;
   Timer? _fade;
   Future<String>? _file;
+  Future<Uint8List>? _wav;
   int _token = 0;
 
   /// Fades the wind in ([on]) or out. Repeated calls are free.
@@ -25,6 +29,7 @@ class Ambience {
     final token = ++_token;
     _on = on;
     try {
+      if (kIsWeb) return await _playWeb(on, token);
       final player = _player ??= await _makePlayer();
       if (!on) {
         await _fadeTo(0, const Duration(milliseconds: 1200));
@@ -41,10 +46,28 @@ class Ambience {
     }
   }
 
+  /// The browser plays the wind through Web Audio: the same loop, made
+  /// on the page, looping without a seam.
+  Future<void> _playWeb(bool on, int token) async {
+    if (!on) {
+      await _fadeTo(0, const Duration(milliseconds: 1200));
+      if (token == _token) browser.windStop();
+      return;
+    }
+    // A frame first, so the tap that started the climb shows before the work.
+    final wav = await (_wav ??= Future<void>.delayed(
+      const Duration(milliseconds: 50),
+    ).then((_) => synthesize()));
+    if (token != _token) return;
+    _vol = 0;
+    await browser.windPlay(wav);
+    await _fadeTo(_volume, const Duration(milliseconds: 2500));
+  }
+
   /// App hidden / shown.
   Future<void> suspend(bool hidden) async {
     final p = _player;
-    if (p == null || !_on) return;
+    if (kIsWeb || p == null || !_on) return;
     try {
       hidden ? await p.pause() : await p.resume();
     } catch (_) {}
@@ -72,7 +95,7 @@ class Ambience {
     _fade = Timer.periodic(step, (t) {
       i++;
       _vol = from + (target - from) * (i / n);
-      _player?.setVolume(_vol.clamp(0.0, 1.0));
+      kIsWeb ? browser.windVolume(_vol.clamp(0.0, 1.0)) : _player?.setVolume(_vol.clamp(0.0, 1.0));
       if (i >= n) {
         t.cancel();
         if (!done.isCompleted) done.complete();

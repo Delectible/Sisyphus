@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alerts.dart';
+import 'browser.dart' as browser;
 import 'laurels.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -177,6 +178,7 @@ class Expedition extends ChangeNotifier {
     eventCount++;
     if (settings.vibrate) {
       unawaited(HapticFeedback.heavyImpact());
+      if (kIsWeb) browser.vibrate(250);
     }
     final s = session;
     if (ev == SessionEvent.summit && s != null && last == null) {
@@ -193,7 +195,9 @@ class Expedition extends ChangeNotifier {
   }
 
   void _schedule() {
-    final want = _foreground && session != null && session!.running;
+    // A browser tab keeps its timers when hidden, so the tab title and
+    // phase changes stay right while you work in another tab.
+    final want = (_foreground || kIsWeb) && session != null && session!.running;
     if (want && _tick == null) {
       _tick = Timer.periodic(const Duration(seconds: 1), (_) => _catchUp());
     } else if (!want) {

@@ -38,3 +38,9 @@ Requests by number, newest last.
    broke Darkroom's unpinned build); the wind player no longer polls its
    position every frame (battery); the iPhone build picks Xcode 27, needed
    for App Store uploads from April 2027. Planner made (hub method).
+7. **web** Browser version at sisyphus.dingodigital.app, the same app
+   (Flutter web): alerts as browser notifications while the page is open,
+   countdown in the tab title, wind through Web Audio, the summit card
+   shares or downloads, phone-width on wide screens. Deployed as its own
+   Cloudflare Worker (`tool/deploy.mjs`, from the hub method). CI checks
+   the web build compiles.

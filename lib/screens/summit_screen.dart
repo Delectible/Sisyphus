@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/ambience.dart';
+import '../core/browser.dart' as browser;
 import '../core/format.dart';
 import '../core/laurels.dart';
 import '../core/poems.dart';
@@ -89,6 +92,25 @@ class _SummitScreenState extends State<SummitScreen> {
     }
   }
 
+  /// Browser: the share sheet where there is one (phones), else the card
+  /// downloads as a picture.
+  Future<void> _shareWeb(Uint8List bytes, String text, Rect origin) async {
+    const name = 'sisyphus-summit.png';
+    try {
+      // Without a share sheet (most computers) share_plus downloads it.
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'image/png', name: name)],
+          fileNameOverrides: const [name],
+          text: text,
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      browser.download(bytes, name, 'image/png');
+    }
+  }
+
   /// Renders the card (scene, numbers, poem) to a PNG and opens the share
   /// sheet.
   Future<void> _share(Rect origin) async {
@@ -98,16 +120,22 @@ class _SummitScreenState extends State<SummitScreen> {
       final boundary = _card.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage(pixelRatio: 3);
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      final bytes = png!.buffer.asUint8List();
+      final r = _record;
+      final text = r == null
+          ? 'The summit.'
+          : 'I reached the summit: ${span(r.focus)} of focus. One must imagine Sisyphus happy.';
+      if (kIsWeb) {
+        await _shareWeb(bytes, text, origin);
+        return;
+      }
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/sisyphus-summit.png');
-      await file.writeAsBytes(png!.buffer.asUint8List(), flush: true);
-      final r = _record;
+      await file.writeAsBytes(bytes, flush: true);
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],
-          text: r == null
-              ? 'The summit.'
-              : 'I reached the summit: ${span(r.focus)} of focus. One must imagine Sisyphus happy.',
+          text: text,
           sharePositionOrigin: origin,
         ),
       );
