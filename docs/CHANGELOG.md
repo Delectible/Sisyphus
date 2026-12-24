@@ -72,3 +72,17 @@ Requests by number, newest last.
    first picture, which now shows the whole stone), a worn path on the
    climb, hands seen from the back, and a wide browser window carries the
    sky's bands out to the sides.
+9. **0.3.0** "The graphics went down; draw at your limit, add animations,
+   app and site, smooth like Duel." The flat vase look is gone; the plan
+   mountain, the session's sky, the range and the presets stay. All scenes
+   redrawn as lit, detailed art (still no image files): a cracked, mossy
+   stone that really turns, sculpted hands with leather bracers, a posed
+   Sisyphus, moving clouds, sun rays, moon and stars, a rocky mountain with
+   trail, temple, trees and a beacon, a meadow in the wind with a stream,
+   a sea of cloud at the summit. New movement: home is alive (clouds,
+   birds, grass, fireflies, Sisyphus leaning in; on Begin he pushes off),
+   mountains rise on the Ledger, stones roll into place, scenes change
+   through the sky's haze. Site: WebAssembly build, scenes fill a wide
+   window, pages take turns, new first picture that the app fades in over,
+   no accidental selecting or bouncing. Also carries the site's opening
+   fixes made after 0.2.3.

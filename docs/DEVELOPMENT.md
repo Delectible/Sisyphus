@@ -36,14 +36,26 @@ don't keep (CI does the same), then `flutter pub get`.
   `tool/web/first_frame.dart` draws the same home into `web/index.html`
   (run it again after changing any of them).
 - `lib/scene/`: `CustomPainter`s for the scenes, driven by `SceneClock` (a
-  plain timer at the Settings frame rate, stopped when the app is hidden;
-  Still scenes redraws once a second). Everything is a flat vase painting:
-  `vase.dart` has the palette, the session sky (`Sky.at(progress)`: dawn,
-  noon, dusk, stars; night is red-figure on black), the plan mountain,
-  the flat boulder (its chips and cracks come from `lib/core/stone.dart`,
-  pure Dart, so `tool/web/first_frame.dart` draws the same stone) and the
-  Greek key; `kit.dart` the small helpers.
-  Text on a scene uses `Sky.text` (ink or bone, whichever reads).
+  timer at the Settings frame rate that lands on screen frames; drops to an
+  even 30 on a device that can't keep up, stops when the app is hidden;
+  Still scenes redraws once a second). The heavy drawing is in fragment
+  programs, `shaders/*.frag`: sky and clouds, mountains, the climb's
+  ground, the meadow, the cloud sea, and the raymarched stone, rocks, hands
+  and Sisyphus (posed by joints, `Pose` in `gpu.dart`).
+  `gpu.dart` loads them and keeps what can be reused as ready-made pictures
+  (`Gpu.bake`, `Still`); `Gpu.warmUp` makes the climb's while home shows.
+  `sky.dart` has the palette and the session sky (`Sky.at(progress)`: dawn,
+  noon, dusk, stars, or a moonlit night); everything on the ground is
+  coloured through `litBy(sky, ...)`. `mountain.dart`, `props.dart` (trees,
+  temple, fire, grass, fireflies), then one painter a scene: `home.dart`,
+  `ascent.dart`, `rest.dart`, `summit.dart`. Uniforms go in the order the
+  .frag file declares them. Tests draw the art small (`Gpu.detail`, set in
+  `test/flutter_test_config.dart`).
+- `lib/core/page_change.dart`: pages take turns under a sheet of the page's
+  colour (`PageChange`, as in Duel) and scenes under the sky's haze
+  (`Veil`), so no frame draws two full screens. `lib/core/window.dart`: in
+  a wide browser window pages keep a phone's width and scenes fill the
+  window (`FullBleed`).
 - `lib/widgets/range.dart`: the Ledger's range (one mountain per finished
   session) and the week frieze.
 - `lib/screens/`: the screens. `AppScope` hands settings / stats /

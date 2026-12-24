@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
+import 'page_change.dart';
 
 /// Colours of the painted vase: bone and black glaze, terracotta, a little
 /// olive and one gold. Light is black-figure on bone; dark is the
@@ -115,6 +119,16 @@ ThemeData buildTheme(Palette p) {
     scaffoldBackgroundColor: p.background,
     fontFamily: Type.body,
     splashFactory: InkSparkle.splashFactory,
+    // iPhones keep their own page slide (and swipe back); in the browser and
+    // on Android pages take turns, so no frame draws two of them.
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final t in TargetPlatform.values)
+          t: !kIsWeb && t == TargetPlatform.iOS
+              ? const CupertinoPageTransitionsBuilder()
+              : const PageChange(),
+      },
+    ),
     dividerColor: p.line,
     appBarTheme: AppBarTheme(
       backgroundColor: p.background,

@@ -4,7 +4,7 @@ description: >-
   you work. Rest: lie in the valley while it waits. Reach the summit at the
   end of the session.
 publish_to: none
-version: 0.2.3+6
+version: 0.3.0+7
 
 environment:
   sdk: ^3.12.0
@@ -37,6 +37,19 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # The scenes' light and texture, worked out on the graphics chip.
+  shaders:
+    - shaders/noise.frag
+    - shaders/sky.frag
+    - shaders/stone_map.frag
+    - shaders/stone.frag
+    - shaders/mountain.frag
+    - shaders/ground.frag
+    - shaders/meadow.frag
+    - shaders/rock.frag
+    - shaders/hand.frag
+    - shaders/figure.frag
+    - shaders/cloudsea.frag
   fonts:
     - family: Cinzel
       fonts:

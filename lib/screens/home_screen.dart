@@ -7,13 +7,18 @@ import 'package:flutter/services.dart';
 import '../core/format.dart';
 import '../core/laurels.dart';
 import '../core/page_colour.dart';
+import '../core/window.dart';
+import '../core/page_change.dart';
 import '../core/plan.dart';
 import '../core/scope.dart';
 import '../core/settings.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
+import '../scene/clock.dart';
+import '../scene/gpu.dart';
+import '../scene/home.dart';
 import '../scene/kit.dart';
-import '../scene/vase.dart';
+import '../scene/sky.dart';
 import '../widgets/common.dart';
 import 'climb_screen.dart';
 import 'laurels_screen.dart';
@@ -40,14 +45,49 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   late final _go = AnimationController(vsync: this, duration: const Duration(milliseconds: 760));
   bool _going = false;
 
+  // The painting moves (clouds, birds, fires) while home is on top.
+  final clock = SceneClock();
+  late final AppLifecycleListener _life = AppLifecycleListener(
+    onShow: _wake,
+    onResume: _wake,
+    onHide: clock.stop,
+    onPause: clock.stop,
+  );
+  bool _covered = false;
+  void _wake() {
+    if (!_covered) clock.start();
+  }
+
   Settings? _settings;
 
   Color _edge = Vase.clay;
 
-  List<(double, Color)> _sides = const [];
+  @override
+  void initState() {
+    super.initState();
+    _life;
+    clock.start();
+    // Everything the climb needs, made ready while home is on screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Gpu.warmUp(night: Theme.of(context).brightness == Brightness.dark);
+    });
+  }
 
   @override
-  void didPopNext() => setPageColour(_edge, bands: _sides);
+  void didPushNext() {
+    _covered = true;
+    // Moving until the next page has covered it.
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      if (mounted && _covered) clock.stop();
+    });
+  }
+
+  @override
+  void didPopNext() {
+    _covered = false;
+    clock.start();
+    setPageColour(_edge);
+  }
 
   @override
   void didChangeDependencies() {
@@ -55,6 +95,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     final route = ModalRoute.of(context);
     if (route != null) routes.subscribe(this, route);
     final s = AppScope.of(context).settings;
+    clock
+      ..still = s.stillScenes
+      ..fps = s.fps;
     if (_settings != s) {
       _settings?.removeListener(_replan);
       _settings = s..addListener(_replan);
@@ -66,6 +109,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   void dispose() {
     routes.unsubscribe(this);
     _settings?.removeListener(_replan);
+    _life.dispose();
+    clock.dispose();
     _shape.dispose();
     _go.dispose();
     super.dispose();
@@ -106,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     scope.expedition.begin();
     await _go.forward(from: 0);
     if (!mounted) return;
-    await Navigator.of(context).push(_fade(const ClimbScreen()));
+    await Navigator.of(context).push(veilRoute(const ClimbScreen(), homeVeil(context)));
     _going = false;
     _go.value = 0;
   }
@@ -119,11 +164,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     final s = scope.settings, stats = scope.stats;
     final night = Theme.of(context).brightness == Brightness.dark;
     final sky = Sky.home(night: night);
-    final groundCol = night ? Vase.clay : Vase.ink;
-    final onGround = night ? Vase.ink : Vase.bone;
-    final g = HomeLayout.ground, b = HomeLayout.bands;
-    _sides = [(0.0, sky.top), (b[1] * g, sky.mid), (b[2] * g, sky.low), (g, groundCol)];
-    setPageColour(_edge = sky.edge, bands: _sides);
+    final groundCol = homeGround(night: night);
+    const onGround = Vase.bone;
+    setPageColour(_edge = sky.edge);
     return Scaffold(
       backgroundColor: groundCol,
       body: LayoutBuilder(
@@ -134,8 +177,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
           final wide = w > h * 1.15 && h < 600;
           final pw = wide ? math.min(w * 0.56, h * 1.15) : w;
           final figure = Offset(
-            HomeLayout.figureLeft(pw) + pw * HomeLayout.figureW * 0.42,
-            h * HomeLayout.ground - pw * 0.08,
+            pw * (HomeLayout.stoneX - HomeLayout.stoneR * 0.9),
+            h * HomeLayout.ground - pw * 0.07,
           );
           final top = MediaQuery.paddingOf(context).top;
           return AnimatedBuilder(
@@ -165,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
               builder: (context, _) {
                 final profile = _lerp(_from, _to, Curves.easeInOutCubic.transform(_shape.value));
                 final plan = _plan(s);
+                final done = _shape.isAnimating || _shape.value < 1 ? _shape.value : 1.0;
                 final summit = DateTime.now().add(Duration(minutes: plan.total.round()));
                 final groundY = h * HomeLayout.ground;
                 final peakTop = groundY - (groundY - h * HomeLayout.peakY) * profile.last;
@@ -226,12 +270,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                 final painting = Stack(
                   fit: StackFit.expand,
                   children: [
-                    RepaintBoundary(
-                      child: CustomPaint(
+                    FullBleed(
+                      builder: (context, past) => CustomPaint(
                         painter: HomePainter(
+                          clock,
+                          past: past,
+                          go: _go,
                           profile: profile,
+                          plan: plan,
+                          settled:
+                              _to.length == profile.length && (done == 1 || done == 0 && !_shape.isAnimating),
+                          grow: _shape.isAnimating ? done : 1,
                           sky: sky,
-                          ground: groundCol,
                           skin: skinById(s.skin),
                           range: [for (final r in stats.recent.take(6)) planOf(r)],
                           clear: clear,
@@ -337,119 +387,10 @@ Plan planOf(SessionRecord r) => Plan.record(
   restMinutes: r.restMinutes,
 );
 
-Route<void> _fade(Widget w) => PageRouteBuilder<void>(
-  transitionDuration: const Duration(milliseconds: 520),
-  reverseTransitionDuration: const Duration(milliseconds: 420),
-  pageBuilder: (_, _, _) => w,
-  transitionsBuilder: (_, a, _, child) => FadeTransition(
-    opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
-    child: child,
-  ),
-);
-
-/// The home painting.
-class HomePainter extends CustomPainter {
-  HomePainter({
-    required this.profile,
-    required this.sky,
-    required this.ground,
-    required this.skin,
-    this.range = const [],
-    this.clear = const [],
-  });
-
-  final List<double> profile;
-  final Sky sky;
-  final Color ground;
-  final Skin skin;
-
-  /// Past sessions, newest first: a faint range behind.
-  final List<Plan> range;
-
-  /// Where text sits on the sky (no stars there).
-  final List<Rect> clear;
-
-  @override
-  void paint(Canvas c, Size size) {
-    final w = size.width, h = size.height;
-    final groundY = h * HomeLayout.ground;
-    paintSky(
-      c,
-      Rect.fromLTWH(0, 0, w, groundY),
-      sky,
-      0,
-      bodyAt: const Offset(HomeLayout.sunX, HomeLayout.sunY / HomeLayout.ground),
-      bodyR: w * HomeLayout.sunR,
-      still: true,
-      clear: clear,
-    );
-    // Your range, faint, behind the next mountain: oldest at the back.
-    final faint = mix(sky.low, sky.figure, 0.2);
-    for (var i = range.length - 1; i >= 0; i--) {
-      final p = range[i];
-      final mw = w * (0.24 + 0.05 * math.min(1, p.total / 180));
-      final x0 = w * (0.02 + 0.13 * i) + w * 0.05 * hash(i * 7);
-      final mh = h * 0.16;
-      c.drawPath(
-        planMountain(
-          p.profile(24, seed: i + 3),
-          footX: x0,
-          summitX: x0 + mw * 0.75,
-          baseY: groundY,
-          peakY: groundY - mh,
-          backX: x0 + mw,
-        ),
-        fill(mix(faint, sky.low, i / 8)),
-      );
-    }
-    // The next mountain.
-    final footX = w * HomeLayout.footX, summitX = w * HomeLayout.summitX, peakY = h * HomeLayout.peakY;
-    c.drawPath(
-      planMountain(
-        profile,
-        footX: footX,
-        summitX: summitX,
-        baseY: groundY,
-        peakY: peakY,
-        backX: w * HomeLayout.backX,
-      ),
-      fill(sky.figure),
-    );
-    inciseMountain(
-      c,
-      profile,
-      footX: footX,
-      summitX: summitX,
-      baseY: groundY,
-      peakY: peakY,
-      color: fade(sky.low, 0.5),
-    );
-    // A gold point at the summit.
-    c.drawCircle(Offset(summitX, groundY - (groundY - peakY) * profile.last - 6), 3.6, fill(Vase.gold));
-    // The ground: the vase's dark foot.
-    c.drawRect(Rect.fromLTRB(0, groundY, w, h), fill(ground));
-    // Sisyphus and his stone at the foot.
-    final box = Rect.fromLTWH(
-      HomeLayout.figureLeft(w),
-      groundY - w * HomeLayout.figureW * 0.985,
-      w * HomeLayout.figureW,
-      w * HomeLayout.figureW,
-    );
-    paintShapes(c, pusher(), box, sky.figure, from: 1);
-    final u = box.width / 100;
-    flatBoulder(
-      c,
-      box.topLeft + Offset(81 * u, 68 * u),
-      30 * u,
-      skin,
-      outline: sky.night ? Vase.ink : Vase.ink,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant HomePainter old) =>
-      old.profile != profile || old.sky != sky || old.skin != skin || old.range.length != range.length;
-}
+/// The sky's haze that home and the climb pass through on the way to each
+/// other.
+Color homeVeil(BuildContext context) =>
+    Sky.at(0, night: Theme.of(context).brightness == Brightness.dark).haze;
 
 class _TopButton extends StatelessWidget {
   const _TopButton({required this.icon, required this.label, required this.onTap, required this.color});
@@ -631,8 +572,8 @@ class _BeginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = night ? Vase.ink : Vase.clay;
-    final fg = night ? Vase.clayLight : Vase.ink;
+    final bg = night ? const Color(0xFF8E4527) : Vase.clay;
+    const fg = Color(0xFFFFF4DE);
     return Material(
       color: bg,
       shape: const StadiumBorder(side: BorderSide(color: Vase.gold, width: 1.2)),
@@ -644,7 +585,7 @@ class _BeginButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.landscape_outlined, size: 18, color: fg),
+              const Icon(Icons.landscape_outlined, size: 18, color: fg),
               const SizedBox(width: 10),
               Text('BEGIN THE ASCENT', style: Type.label(fg, size: 14, weight: FontWeight.w700)),
             ],

@@ -1,17 +1,20 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
-import 'package:flutter/rendering.dart';
+import 'package:flutter/rendering.dart' show CustomPainter;
 
 import '../core/laurels.dart';
 import '../core/plan.dart';
 import 'clock.dart';
+import 'gpu.dart';
 import 'kit.dart';
-import 'vase.dart';
+import 'mountain.dart';
+import 'props.dart';
+import 'sky.dart';
 
-/// The valley: Sisyphus sits against the boulder at the foot of the
-/// mountain (the session's own, with a gold mark where you are). An olive
-/// tree, sheep, a small temple, an owl on a broken column. Flat, like a
-/// vase: black-figure by day, red-figure at night.
+/// The valley: Sisyphus sits against his stone and looks at the mountain
+/// (the session's own, a light where he is on it). A stream, sheep, an
+/// olive tree, a temple, an owl on a broken column.
 class RestPainter extends CustomPainter {
   RestPainter(
     this.clock, {
@@ -20,33 +23,46 @@ class RestPainter extends CustomPainter {
     this.skin = granite,
     this.longRest = false,
     this.plan,
-    this.day = 0,
+    this.day = 0.4,
   }) : super(repaint: clock);
 
-  /// The boulder's stone.
+  final SceneClock clock;
+  final bool dark;
+
+  /// When the owl was last tapped (clock time).
+  final double owlAt;
   final Skin skin;
 
   /// A long rest: a campfire burns by the stream.
   final bool longRest;
 
-  final SceneClock clock;
-  final bool dark;
-
-  /// Clock time the owl was last tapped (it ruffles).
-  final double owlAt;
-
-  /// The session's plan, and how far through it (0..1).
+  /// The session's plan (its mountain) and how far through it we are.
   final Plan? plan;
   final double day;
+
+  static final _far = Still();
 
   /// The size things are drawn at: the width, or less on a wide screen.
   static double unit(Size s) => math.min(s.width, s.height * 0.55);
 
   static Rect owlRect(Size s) => Rect.fromCenter(
-    center: Offset(s.width * 0.17, s.height * 0.56),
-    width: unit(s) * 0.16,
-    height: unit(s) * 0.18,
+    center: Offset(s.width * 0.17, s.height * 0.605 - unit(s) * 0.060),
+    width: unit(s) * 0.105,
+    height: unit(s) * 0.120,
   );
+
+  /// The stream's middle and half width at [u] (0 far .. 1 near). The same
+  /// curve as in meadow.frag.
+  static (Offset, double) stream(double u, Size s) {
+    final w = s.width, h = s.height, hor = h * 0.52;
+    return (
+      Offset(
+        w * (0.50 + 0.55 * u) + math.sin(u * 7.2) * w * 0.07 * (u + 0.25),
+        hor + h * 0.012 + math.pow(u, 1 / 0.8) * (h * 0.90 - hor),
+      ),
+      1.4 + unit(s) * 0.062 * math.pow(u, 1.5),
+    );
+  }
 
   @override
   void paint(Canvas c, Size size) {
@@ -56,381 +72,519 @@ class RestPainter extends CustomPainter {
     final un = unit(size);
     final sky = Sky.at(day, night: dark);
     c.clipRect(Offset.zero & size);
-    final fig = sky.figure;
-    final floor = dark ? Vase.nightSoft : Vase.clayDeep;
-    final floorNear = dark ? const Color(0xFF1B1311) : const Color(0xFF8E3F22);
-    final incise = dark ? fade(Vase.clay, 0.35) : fade(Vase.ink, 0.35);
 
     // The sun crosses beyond the peak, below the timer.
-    final sunY = horizon - h * 0.2 - h * 0.07 * math.sin(math.pi * day);
-    paintSky(
+    final sun = Offset(w * (0.74 + 0.20 * day), horizon - h * 0.10 - h * 0.13 * math.sin(math.pi * day));
+    drawSky(
       c,
-      Rect.fromLTWH(0, 0, w, horizon + 4),
+      Rect.fromLTWH(0, 0, w, horizon + 6),
       sky,
       t,
-      bodyAt: Offset(0.76 + 0.18 * day, sunY / (horizon + 4)),
-      bodyR: un * 0.05,
-      clear: [Rect.fromLTWH(0, 0, w, h * 0.25)],
+      sunAt: sun,
+      sunR: un * 0.048,
+      unit: un,
+      cloud: 0.55,
+      clear: [Rect.fromLTWH(w * 0.12, 0, w * 0.76, h * 0.235)],
     );
 
-    // Slow flat clouds.
-    final cloudCol = mix(sky.mid, sky.top, 0.5);
-    for (var i = 0; i < 3; i++) {
-      final cw = w * (0.3 + 0.25 * hash(i * 19));
-      final x = ((hash(i * 7) * (w + cw) + t * (2 + 2 * hash(i))) % (w + cw * 1.4)) - cw * 0.7;
-      final y = h * (0.08 + 0.14 * hash(i * 13));
-      final ch = cw * 0.085;
-      c.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(x, y, cw, ch), Radius.circular(ch / 2)),
-        fill(cloudCol),
-      );
-      c.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + cw * 0.3, y - ch * 0.7, cw * 0.45, ch),
-          Radius.circular(ch / 2),
-        ),
-        fill(cloudCol),
-      );
-    }
-
-    // Far hills.
-    final hills = Path()..moveTo(0, horizon);
-    for (var i = 0; i <= 8; i++) {
-      final x = w * i / 8;
-      hills.quadraticBezierTo(x - w / 16, horizon - h * (0.03 + 0.03 * hash(i * 5)), x, horizon - h * 0.015);
-    }
-    hills
-      ..lineTo(w, horizon + 2)
-      ..lineTo(0, horizon + 2)
-      ..close();
-    c.drawPath(hills, fill(sky.far));
-
-    // The mountain: the session's plan, the gold mark where you are.
     final pl = plan ?? Plan.standard;
-    final footX = w * 0.02, summitX = w * 0.6, peakY = h * 0.25, base = horizon + 2;
-    final prof = pl.profile(56, seed: 5);
-    c.drawPath(
-      planMountain(prof, footX: footX, summitX: summitX, baseY: base, peakY: peakY, backX: w * 0.98),
-      fill(fig),
+    final site = Site(
+      footX: w * 0.02,
+      summitX: w * 0.58,
+      backX: w * 0.98,
+      baseY: horizon + h * 0.012,
+      peakY: h * 0.255,
     );
-    inciseMountain(
+    final hour = Sky.at((day * 90).round() / 90, night: dark);
+    _far.draw(c, Rect.fromLTRB(0, h * 0.20, w, horizon + h * 0.03), (hour, pl, w, h), (c) {
+      drawRanges(c, w, horizon + 4, h * 0.10, hour, seed: 5, lightX: 0.7, unit: math.min(w, h * 0.6));
+      drawMountain(c, pl.profile(72, seed: 5), site, hour, lightX: 0.75, haze: 0.16, seed: 2, slot: 2);
+      drawLedges(c, pl, site, hour, haze: 0.18);
+      // A temple on the rise to the right, cypresses round it.
+      final rise = Path()
+        ..moveTo(w * 0.55, horizon + h * 0.03)
+        ..quadraticBezierTo(w * 0.80, horizon - h * 0.050, w * 1.05, horizon - h * 0.012)
+        ..lineTo(w * 1.05, horizon + h * 0.03)
+        ..close();
+      c.drawPath(
+        rise,
+        Paint()
+          ..shader = Gradient.linear(Offset(0, horizon - h * 0.04), Offset(0, horizon + h * 0.02), [
+            mix(litBy(hour, const Color(0xFF9FA764)), hour.haze, 0.25),
+            mix(litBy(hour, const Color(0xFF8B9A58)), hour.haze, 0.40),
+          ]),
+      );
+      final foot = Offset(w * 0.845, horizon - h * 0.017);
+      for (final (dx, k) in const [(-0.115, 0.24), (-0.075, 0.18), (0.118, 0.26), (0.150, 0.20)]) {
+        Props.draw(c, Props.cypress, foot + Offset(un * dx, un * 0.012), un * k, hour, haze: 0.18);
+      }
+      Props.draw(c, Props.temple, foot, un * 0.105, hour, flip: true, haze: 0.10);
+    });
+    drawBeacons(c, pl, site, sky, t);
+    final here = site.point(pl, day);
+    final beat = 0.5 + 0.5 * math.sin(t * 2.2);
+    glow(c, here, 15 + 4 * beat, fade(Vase.gold, 0.75));
+    c
+      ..drawCircle(here, 3.6, fill(const Color(0xFFFFF0C4)))
+      ..drawCircle(here, 6 + 6 * beat, stroke(fade(Vase.gold, 0.7 * (1 - beat)), 1.3));
+
+    // Where Sisyphus sits: his foot of ground, and how big he is.
+    final seat = Offset(w * 0.47, h * 0.805);
+    final k = un * 0.262;
+    final fire = seat + Offset(k * 1.42, k * 0.10);
+
+    // The meadow and the stream.
+    if (Gpu.ready) {
+      final sh = Gpu.shader('meadow');
+      Uniforms(sh)
+        ..size(size)
+        ..f(horizon)
+        ..f(t)
+        ..colour(const Color(0xFFA9AE68))
+        ..colour(const Color(0xFF6C8440))
+        ..light(sky.sunLight)
+        ..light(sky.airLight)
+        ..colour(mix(sky.mid, sky.top, 0.35))
+        ..colour(sky.haze)
+        ..f(sun.dx / w)
+        ..f(dark ? 1 : 0)
+        ..v4(fire.dx, fire.dy, un * 0.42, longRest ? (dark ? 0.55 : 0.30) * (1 + 0.1 * math.sin(t * 8.3)) : 0)
+        ..noise();
+      c.drawRect(Rect.fromLTRB(0, horizon, w, h), Paint()..shader = sh);
+    } else {
+      c.drawRect(
+        Rect.fromLTRB(0, horizon, w, h),
+        Paint()
+          ..shader = Gradient.linear(Offset(0, horizon), Offset(0, h), [
+            litBy(sky, const Color(0xFFA9AE68)),
+            litBy(sky, const Color(0xFF4A5C2C)),
+          ]),
+      );
+    }
+    drawMist(
       c,
-      prof,
-      footX: footX,
-      summitX: summitX,
-      baseY: base,
-      peakY: peakY,
-      color: fade(sky.low, 0.45),
+      Rect.fromLTRB(0, horizon - h * 0.02, w, horizon + h * 0.03),
+      t,
+      sky.haze,
+      alpha: dark ? 0.35 : 0.40,
     );
-    final at = planPoint(pl, day, footX: footX, summitX: summitX, baseY: base, peakY: peakY);
-    c.drawCircle(at, 4.5, fill(Vase.gold));
-    c.drawCircle(at, 8, stroke(fade(Vase.gold, 0.5), 1.2));
 
-    // A small temple on the right, black-figure.
-    _temple(c, Offset(w * 0.84, horizon - h * 0.01), un * 0.2, fig, sky.low);
-
-    // The meadow: two flat bands of floor.
-    c.drawRect(Rect.fromLTRB(0, horizon, w, h), fill(floor));
-    c.drawRect(Rect.fromLTRB(0, h * 0.8, w, h), fill(floorNear));
-    keyBand(c, Rect.fromLTWH(0, h * 0.8 - 7, w, 14), fade(dark ? Vase.clay : Vase.ink, 0.35), unit: 2.6);
-
-    // The stream, winding toward us, with ripples drifting.
-    final water = dark ? const Color(0xFF3A2A25) : mix(sky.low, Vase.bone, 0.25);
-    final stream = Path();
-    const n = 20;
-    final left = <Offset>[], right = <Offset>[];
-    for (var k = 0; k <= n; k++) {
-      final u = k / n;
-      final y = horizon + (h * 0.8 - horizon) * u;
-      final x = w * (0.55 + 0.12 * math.sin(u * 4.2 + 0.6) - 0.06 * u);
-      final hw = w * (0.006 + 0.05 * u * u);
-      left.add(Offset(x - hw, y));
-      right.add(Offset(x + hw, y));
-    }
-    stream.moveTo(left.first.dx, left.first.dy);
-    for (final q in left.skip(1)) {
-      stream.lineTo(q.dx, q.dy);
-    }
-    for (final q in right.reversed) {
-      stream.lineTo(q.dx, q.dy);
-    }
-    stream.close();
-    c.drawPath(stream, fill(water));
-    for (var k = 0; k < 8; k++) {
-      final u = ((k / 8) + t * 0.02) % 1.0;
-      final i = (u * n).floor().clamp(0, n - 1);
-      final a = Offset.lerp(left[i], right[i], 0.3)!, b = Offset.lerp(left[i], right[i], 0.7)!;
-      c.drawLine(a, b, stroke(fade(dark ? Vase.clay : Vase.bone, 0.45), 1 + u * 1.5));
+    // Reeds along the banks.
+    final gDark = litBy(sky, const Color(0xFF3F5226)), gLit = litBy(sky, const Color(0xFF9CA956));
+    for (var i = 0; i < 18; i++) {
+      final u = 0.18 + 0.8 * i / 18;
+      final (m, half) = stream(u, size);
+      final side = i.isEven ? -1.0 : 1.0;
+      drawTuft(
+        c,
+        m + Offset(side * (half * 1.12 + 2 + 5 * u), 2),
+        un * (0.018 + 0.045 * u) * (0.8 + 0.5 * hash(i)),
+        t,
+        i * 5,
+        gDark,
+        gLit,
+        blades: 5,
+      );
     }
 
     // Sheep grazing, drifting slowly across the far meadow.
+    for (var i = 0; i < 4; i++) {
+      final x = w * (0.30 + 0.095 * i + (i == 3 ? 0.17 : 0)) + math.sin(t * 0.05 + i * 2) * w * 0.02;
+      final y = horizon + h * (0.040 + 0.018 * (i % 3));
+      _sheep(
+        c,
+        Offset(x, y),
+        un * (0.017 + 0.003 * (i % 3)),
+        t + i * 3.7,
+        sky,
+        left: math.cos(t * 0.05 + i * 2) < 0,
+      );
+    }
+
+    // The olive tree, its crown moving in the wind.
+    final tree = Offset(w * 0.86, h * 0.725);
+    drawShadow(c, tree + Offset(-un * 0.06, 0), un * 0.42, un * 0.075, 0.42);
+    c
+      ..save()
+      ..translate(tree.dx, tree.dy)
+      ..skew(math.sin(t * 0.8) * 0.012 + math.sin(t * 1.9) * 0.005, 0);
+    Props.draw(c, Props.olive, Offset(0, un * 0.012), un * 0.40, sky, flip: true);
+    c.restore();
+    for (var i = 0; i < 5; i++) {
+      drawTuft(
+        c,
+        tree + Offset(un * (-0.07 + 0.033 * i), un * (0.012 + 0.006 * (i % 2))),
+        un * 0.045,
+        t,
+        i * 9 + 500,
+        gDark,
+        gLit,
+      );
+    }
+    // A leaf or two let go.
     for (var i = 0; i < 3; i++) {
-      final x = w * (0.62 + 0.13 * i) + math.sin(t * 0.05 + i * 2) * w * 0.03;
-      final y = horizon + h * (0.035 + 0.025 * i);
-      _sheep(c, Offset(x, y), un * (0.016 + 0.003 * i), t + i * 3, facingLeft: i.isOdd);
-    }
-
-    // The olive tree.
-    _olive(c, Offset(w * 0.8, h * 0.74), un * 0.3, fig, floor, t);
-
-    // Broken column with the owl.
-    final owl = owlRect(size);
-    final perch = Offset(owl.center.dx, owl.bottom - owl.height * 0.02);
-    final colW = owl.width * 0.62;
-    final colBase = h * 0.76;
-    final shaft = Rect.fromLTRB(perch.dx - colW / 2, perch.dy + colW * 0.24, perch.dx + colW / 2, colBase);
-    c.drawRect(shaft, fill(fig));
-    for (var k = 1; k < 4; k++) {
-      final x = shaft.left + shaft.width * k / 4;
-      c.drawLine(Offset(x, shaft.top + 4), Offset(x, shaft.bottom - 4), stroke(incise, 1.2));
-    }
-    // Broken top and a base.
-    c.drawPath(
-      Path()
-        ..moveTo(shaft.left - colW * 0.1, shaft.top)
-        ..lineTo(shaft.left - colW * 0.1, perch.dy + colW * 0.06)
-        ..lineTo(shaft.center.dx - colW * 0.1, perch.dy)
-        ..lineTo(shaft.center.dx + colW * 0.1, perch.dy + colW * 0.12)
-        ..lineTo(shaft.right + colW * 0.1, perch.dy + colW * 0.02)
-        ..lineTo(shaft.right + colW * 0.1, shaft.top)
-        ..close(),
-      fill(fig),
-    );
-    c.drawRect(
-      Rect.fromLTRB(shaft.left - colW * 0.16, colBase - colW * 0.16, shaft.right + colW * 0.16, colBase),
-      fill(fig),
-    );
-    _owl(c, perch, owl.width, t, fig);
-
-    // Sisyphus sitting against his stone, looking out at the mountain.
-    final box = Rect.fromLTWH(w * 0.45 - un * 0.15, h * 0.8 - un * 0.3 * 0.985, un * 0.3, un * 0.3);
-    final breath = math.sin(t * 1.1);
-    final shapes = sitter(breathe: breath);
-    final u = box.width / 100;
-    flatBoulder(c, box.topLeft + Offset(72 * u, 66 * u), 32 * u, skin, light: const Offset(-0.7, -0.5));
-    paintShapes(c, shapes, box, fig, from: 1);
-    // The eye, a bone dot.
-    final head = shapes[1] as Disc;
-    c.drawCircle(
-      box.topLeft + Offset((head.x - 2.6) * u, (head.y - 0.6) * u),
-      0.9 * u,
-      fill(dark ? Vase.ink : Vase.bone),
-    );
-
-    // A long rest: a fire burns by the stream.
-    if (longRest) _fire(c, Offset(w * 0.45 + un * 0.23, h * 0.785), un * 0.045, t);
-
-    // Birds by day, fireflies at night.
-    if (dark) {
-      for (var k = 0; k < 14; k++) {
-        final x = w * hash(k * 7) + math.sin(t * 0.4 + k) * 20;
-        final y = horizon + h * 0.3 * hash(k * 11) + math.cos(t * 0.5 + k * 2) * 12;
-        final glow = 0.5 + 0.5 * math.sin(t * 2 + k * 1.7);
-        c.drawCircle(Offset(x, y), 1.6, fill(fade(Vase.gold, 0.25 + 0.75 * glow)));
-      }
-    } else {
-      for (var i = 0; i < 3; i++) {
-        final bx = (w * (0.2 + 0.3 * i) + t * (12 + 4 * i)) % (w + 40) - 20;
-        final by = h * (0.2 + 0.05 * i) + math.sin(t * 0.7 + i) * 8;
-        final flap = math.sin(t * 6 + i) * 2.5;
-        c.drawPath(
-          Path()
-            ..moveTo(bx - 6, by - flap)
-            ..lineTo(bx, by)
-            ..lineTo(bx + 6, by - flap),
-          stroke(fig, 1.6),
-        );
-      }
-    }
-
-    // Foreground grass and poppies, swaying.
-    final grass = dark ? fade(Vase.clay, 0.5) : fade(Vase.ink, 0.45);
-    for (var k = 0; k < 34; k++) {
-      final x = w * hash(k * 31);
-      final y = h * (0.84 + 0.15 * hash(k * 37));
-      final sway = math.sin(t * 1.2 + k) * 3;
-      final len = h * (0.02 + 0.02 * hash(k * 41));
-      c.drawLine(Offset(x, y), Offset(x + sway, y - len), stroke(grass, 1.4));
-      c.drawLine(Offset(x + 3, y), Offset(x + 5 + sway, y - len * 0.7), stroke(grass, 1.2));
-      if (k % 4 == 0) {
-        c.drawCircle(
-          Offset(x + sway, y - len),
-          3.2,
-          fill(k % 8 == 0 ? Vase.gold : (dark ? Vase.clayLight : Vase.clay)),
-        );
-      }
-    }
-  }
-
-  void _temple(Canvas c, Offset base, double tw, Color col, Color gap) {
-    final th = tw * 0.5;
-    final stylo = Rect.fromLTWH(base.dx - tw / 2, base.dy - th * 0.12, tw, th * 0.12);
-    c.drawRect(stylo, fill(col));
-    final top = base.dy - th * 0.78;
-    c.drawRect(Rect.fromLTWH(base.dx - tw / 2, top, tw, th * 0.12), fill(col));
-    c.drawPath(
-      Path()
-        ..moveTo(base.dx - tw * 0.54, top)
-        ..lineTo(base.dx, top - th * 0.26)
-        ..lineTo(base.dx + tw * 0.54, top)
-        ..close(),
-      fill(col),
-    );
-    for (var k = 0; k < 5; k++) {
-      final x = base.dx - tw / 2 + tw * (0.06 + 0.22 * k);
-      c.drawRect(Rect.fromLTRB(x, top + th * 0.1, x + tw * 0.07, stylo.top), fill(col));
-    }
-  }
-
-  void _olive(Canvas c, Offset root, double size, Color col, Color floor, double t) {
-    final s = size / 100;
-    // Twisted trunk.
-    c.drawPath(
-      Path()
-        ..moveTo(root.dx - 6 * s, root.dy)
-        ..quadraticBezierTo(root.dx + 6 * s, root.dy - 30 * s, root.dx - 4 * s, root.dy - 52 * s)
-        ..lineTo(root.dx + 4 * s, root.dy - 54 * s)
-        ..quadraticBezierTo(root.dx + 14 * s, root.dy - 30 * s, root.dx + 7 * s, root.dy)
-        ..close(),
-      fill(col),
-    );
-    c.drawLine(root + Offset(-2 * s, -56 * s), root + Offset(-22 * s, -70 * s), stroke(col, 4 * s));
-    c.drawLine(root + Offset(2 * s, -56 * s), root + Offset(20 * s, -74 * s), stroke(col, 4 * s));
-    // Leaves: flat almonds in clusters, the tips stirring.
-    for (var k = 0; k < 46; k++) {
-      final a = hash(k * 13) * math.pi * 2;
-      final r = 30 * s * math.sqrt(hash(k * 17));
-      final ctr = root + Offset(math.cos(a) * r * 1.4, -72 * s + math.sin(a) * r * 0.7);
-      final ang = hash(k * 19) * math.pi + math.sin(t * 0.8 + k) * 0.06;
-      c.save();
-      c.translate(ctr.dx, ctr.dy);
-      c.rotate(ang);
-      c.drawOval(Rect.fromCenter(center: Offset.zero, width: 12 * s, height: 4 * s), fill(col));
+      final life = (t * 0.07 + i / 3) % 1.0;
+      final p =
+          tree +
+          Offset(-un * (0.05 + 0.30 * life) + math.sin(t * 1.6 + i) * un * 0.02, -un * 0.26 * (1 - life));
+      c
+        ..save()
+        ..translate(p.dx, p.dy)
+        ..rotate(t * 1.8 + i);
+      c.drawOval(
+        Rect.fromCenter(center: Offset.zero, width: un * 0.013, height: un * 0.005),
+        fill(fade(gLit, math.min(1, (1 - life) * 5))),
+      );
       c.restore();
     }
-    // Olives.
-    for (var k = 0; k < 7; k++) {
-      final a = hash(k * 23 + 3) * math.pi * 2;
-      c.drawCircle(
-        root + Offset(math.cos(a) * 28 * s, -70 * s + math.sin(a) * 14 * s),
-        1.6 * s,
-        fill(Vase.gold),
+
+    // The broken column with the owl.
+    final owl = owlRect(size);
+    final perch = Offset(owl.center.dx, owl.bottom);
+    final colBase = h * 0.765;
+    final colH = (colBase - perch.dy) / 0.915;
+    drawShadow(c, Offset(perch.dx - colH * 0.12, colBase), colH * 0.85, colH * 0.12, 0.45);
+    Props.draw(c, Props.column, Offset(perch.dx, colBase), colH, sky, flip: true);
+    Gpu.sprite(
+      c,
+      Gpu.ready ? Gpu.rock(2) : Gpu.blank,
+      Rect.fromCenter(
+        center: Offset(perch.dx + colH * 0.34, colBase),
+        width: colH * 0.26,
+        height: colH * 0.24,
+      ),
+      tint: sky.tint,
+    );
+    drawTuft(c, Offset(perch.dx - colH * 0.20, colBase + 5), un * 0.055, t, 71, gDark, gLit, blades: 9);
+    drawTuft(c, Offset(perch.dx + colH * 0.17, colBase + 8), un * 0.050, t, 83, gDark, gLit, blades: 9);
+    _owl(c, perch, owl.width, t, sky);
+
+    // Sisyphus, sitting back against his stone.
+    final stoneC = seat + Offset(-k * 0.80, -k * 0.53);
+    drawShadow(c, seat + Offset(-k * 0.35, k * 0.03), k * 2.9, k * 0.40, 0.55);
+    drawStone(c, stoneC, k * 0.57, skin, sky: sky, roll: 0.6, spin: 0.2, light: (0.72, -0.62, 0.45));
+    if (Gpu.ready) {
+      // Breathing: his chest lifts a hair.
+      final breath = 1 + 0.008 * math.sin(t * 1.1);
+      final v = Pose.sitting.view;
+      Gpu.sprite(
+        c,
+        Gpu.figure(Pose.sitting, lightX: 1, sky: sky),
+        Rect.fromLTWH(seat.dx + v.left * k, seat.dy - v.top * k * breath, v.width * k, v.height * k * breath),
+        tint: longRest ? mix(sky.tint, const Color(0xFFFFC890), 0.45) : sky.tint,
       );
     }
-  }
-
-  void _sheep(Canvas c, Offset at, double s, double t, {bool facingLeft = false}) {
-    final d = facingLeft ? -1.0 : 1.0;
-    final graze = (math.sin(t * 0.6) + 1) / 2;
-    final wool = dark ? Vase.clayLight : Vase.bone;
-    final ink = dark ? Vase.ink : Vase.ink;
-    for (final lx in [-1.6, -0.6, 0.6, 1.6]) {
-      c.drawLine(at + Offset(lx * s, 0), at + Offset(lx * s, s * 1.6), stroke(ink, s * 0.45));
+    for (final (dx, s) in const [(-1.32, 0.17), (-0.42, 0.13), (0.30, 0.12), (0.98, 0.15)]) {
+      drawTuft(
+        c,
+        seat + Offset(k * dx, k * 0.09),
+        k * s,
+        t,
+        (dx * 100).round() + 200,
+        gDark,
+        gLit,
+        blades: 8,
+      );
     }
-    c.drawOval(Rect.fromCenter(center: at, width: s * 5, height: s * 3), fill(wool));
-    c.drawOval(Rect.fromCenter(center: at, width: s * 5, height: s * 3), stroke(ink, s * 0.25));
-    final head = at + Offset(d * s * 2.8, -s * 0.6 + graze * s * 1.6);
-    c.drawOval(Rect.fromCenter(center: head, width: s * 1.9, height: s * 1.3), fill(ink));
-  }
 
-  void _fire(Canvas c, Offset at, double s, double t) {
-    // Stones and crossed logs.
-    for (var k = 0; k < 6; k++) {
-      final a = k / 6 * math.pi;
-      c.drawOval(
-        Rect.fromCenter(
-          center: at + Offset(math.cos(a) * s * 1.2, s * 0.2 + math.sin(a) * s * 0.15),
-          width: s * 0.5,
-          height: s * 0.35,
+    // A long rest: a fire burns by the stream.
+    if (longRest) drawCampfire(c, fire, un * 0.045, t, sky);
+
+    // Butterflies and birds by day, fireflies at night.
+    if (dark) {
+      drawFireflies(c, Rect.fromLTRB(0, horizon + h * 0.04, w, h * 0.86), t, count: 16);
+    } else {
+      if (day < 0.85) {
+        for (var i = 0; i < 3; i++) {
+          _butterfly(c, size, t, i, sky);
+        }
+      }
+      drawBirds(c, Rect.fromLTRB(w * 0.05, h * 0.26, w * 0.6, h * 0.40), t, fade(sky.figure, 0.8), size: 7);
+      drawMotes(
+        c,
+        Rect.fromLTRB(0, horizon, w, h * 0.9),
+        t,
+        mix(sky.sun, const Color(0xFFFFFFFF), 0.4),
+        count: 14,
+      );
+    }
+
+    // The foreground: tall grass and poppies against the light.
+    for (var i = 0; i < 30; i++) {
+      final x = w * (i + 0.8 * hash(i * 13)) / 30;
+      final s = h * (0.045 + 0.055 * hash(i * 19));
+      final at = Offset(x, h + 6);
+      drawTuft(
+        c,
+        at,
+        s,
+        t,
+        i * 11,
+        mix(gDark, const Color(0xFF0C1008), 0.45),
+        mix(gLit, gDark, 0.35 + 0.4 * hash(i)),
+      );
+      if (hash(i * 29) > 0.62) {
+        final sway = math.sin(t * 1.4 + x * 0.018) * 0.10;
+        final f = at + Offset(s * (sway + 0.1), -s * 1.22);
+        c.drawLine(at, f, stroke(gDark, 1.2));
+        final red = hash(i * 31) > 0.35;
+        _poppy(c, f, 4.6 + 2 * hash(i), litBy(sky, red ? const Color(0xFFE2472E) : const Color(0xFFFBF3DE)));
+      }
+    }
+    final r = Offset.zero & size;
+    c.drawRect(
+      r,
+      Paint()
+        ..shader = Gradient.linear(
+          r.topCenter,
+          r.bottomCenter,
+          [
+            Color.fromRGBO(8, 10, 24, dark ? 0.10 : 0.20),
+            const Color(0x00080A18),
+            const Color(0x00080A18),
+            const Color(0x66090B08),
+          ],
+          const [0, 0.30, 0.78, 1],
         ),
-        fill(dark ? Vase.clay : Vase.ink),
-      );
-    }
-    c.drawLine(at + Offset(-s, s * 0.1), at + Offset(s, -s * 0.2), stroke(Vase.ink, s * 0.25));
-    c.drawLine(at + Offset(-s, -s * 0.2), at + Offset(s, s * 0.1), stroke(Vase.ink, s * 0.25));
-    // Flames: flat tongues in gold and clay, flickering.
-    for (var k = 0; k < 3; k++) {
-      final fh = s * (1.8 - k * 0.4) * (0.85 + 0.15 * math.sin(t * (9 + k * 3) + k));
-      final fw = s * (0.9 - k * 0.2);
-      final x = at.dx + math.sin(t * 5 + k) * s * 0.1;
-      c.drawPath(
-        Path()
-          ..moveTo(x - fw, at.dy)
-          ..quadraticBezierTo(x - fw * 0.6, at.dy - fh * 0.6, x, at.dy - fh)
-          ..quadraticBezierTo(x + fw * 0.6, at.dy - fh * 0.6, x + fw, at.dy)
-          ..close(),
-        fill([Vase.clay, Vase.gold, Vase.bone][k]),
-      );
-    }
-    // Sparks.
-    for (var k = 0; k < 5; k++) {
-      final life = (t * 0.7 + k / 5) % 1.0;
-      c.drawCircle(
-        at + Offset(math.sin(k * 2.0 + t) * s * 0.6, -s * 2 - life * s * 3),
-        1.4 * (1 - life),
-        fill(fade(Vase.gold, 1 - life)),
-      );
-    }
+    );
   }
 
-  void _owl(Canvas c, Offset perch, double cw, double t, Color col) {
-    final s = cw * 0.09;
-    final ruffle = math.max(0.0, 1 - (t - owlAt) / 0.8);
-    final bob = math.sin((t - owlAt) * 20) * ruffle * s * 0.6;
-    final body = perch + Offset(0, -s * 4.2 + bob);
-    final cut = dark ? Vase.ink : Vase.clayLight;
-    c.drawOval(Rect.fromCenter(center: body, width: s * 6.2 * (1 + ruffle * 0.15), height: s * 8), fill(col));
-    // Incised breast feathers.
-    for (var k = 0; k < 3; k++) {
-      for (final dx in [-0.9, 0.9]) {
-        c.drawArc(
-          Rect.fromCenter(
-            center: body + Offset(dx * s, s * (0.4 + k * 1.3)),
-            width: s * 1.4,
-            height: s * 0.9,
-          ),
-          0.2,
-          2.7,
-          false,
-          stroke(fade(cut, 0.8), s * 0.22),
+  void _poppy(Canvas c, Offset at, double r, Color col) {
+    for (var k = 0; k < 4; k++) {
+      final a = k * math.pi / 2 + 0.5;
+      final p = at + Offset(math.cos(a) * r * 0.5, math.sin(a) * r * 0.32);
+      c.drawOval(
+        Rect.fromCenter(center: p, width: r * 1.35, height: r * 1.05),
+        fill(mix(col, k < 2 ? const Color(0xFF2A0C10) : const Color(0xFFFFFFFF), k < 2 ? 0.22 : 0.10)),
+      );
+    }
+    c.drawCircle(at, r * 0.30, fill(const Color(0xFF241812)));
+  }
+
+  void _butterfly(Canvas c, Size size, double t, int i, Sky sky) {
+    final w = size.width, h = size.height;
+    final at = Offset(
+      w * (0.35 + 0.25 * i) + math.sin(t * 0.37 + i * 4) * w * 0.14 + math.sin(t * 1.3 + i) * 9,
+      h * (0.74 - 0.05 * i) + math.cos(t * 0.5 + i * 2) * h * 0.045 + math.sin(t * 2.4 + i) * 6,
+    );
+    // Beats in bursts, gliding between.
+    final open = 0.25 + 0.75 * math.sin(t * 13 + i * 2).abs();
+    final col = litBy(sky, const [Color(0xFFF2A93B), Color(0xFFFBF4E0), Color(0xFF7FA9D8)][i]);
+    c
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(math.sin(t * 0.9 + i) * 0.6);
+    for (final d in [-1.0, 1.0]) {
+      c
+        ..drawOval(
+          Rect.fromCenter(center: Offset(d * 3.6 * open, -1.8), width: 7.2 * open, height: 6.4),
+          fill(col),
+        )
+        ..drawOval(
+          Rect.fromCenter(center: Offset(d * 2.8 * open, 2.4), width: 5.2 * open, height: 4.4),
+          fill(mix(col, const Color(0xFF3A1E12), 0.25)),
+        )
+        ..drawCircle(Offset(d * 5.2 * open, -2.6), 0.8, fill(const Color(0xCC2A1A14)));
+    }
+    c
+      ..drawLine(const Offset(0, -3.4), const Offset(0, 3.6), stroke(const Color(0xFF2A1A14), 1.2))
+      ..restore();
+  }
+
+  void _sheep(Canvas c, Offset at, double s, double t, Sky sky, {bool left = false}) {
+    drawShadow(c, at + Offset(-s * 0.3, s * 0.78), s * 3.1, s * 0.6, 0.38);
+    c
+      ..save()
+      ..translate(at.dx, at.dy);
+    if (left) c.scale(-1, 1);
+    // Grazing, then a look around.
+    final down = smooth(0.5 + 0.9 * math.sin(t * 0.33));
+    final chew = down * math.sin(t * 5) * 0.04;
+    final face = litBy(sky, const Color(0xFF3B302B));
+    for (final x in [-0.62, -0.32, 0.38, 0.66]) {
+      c.drawPath(taper(Offset(x * s, s * 0.2), Offset(x * s, s * 0.78), s * 0.17, s * 0.10), fill(face));
+    }
+    final head = Offset(s * (1.18 - 0.05 * down), s * (-0.42 + down * 0.88 + chew));
+    c.drawPath(taper(Offset(s * 0.7, -s * 0.28), head, s * 0.44, s * 0.30), fill(face));
+    // Wool: curls, dark beneath and lit on top.
+    for (var i = 0; i < 26; i++) {
+      final a = hash(i * 3) * math.pi * 2, q = math.sqrt(hash(i * 5)) * 0.8;
+      final p = Offset(math.cos(a) * q * 1.08, math.sin(a) * q * 0.66 - 0.18);
+      final lit = (0.55 - p.dy * 0.75 + p.dx * 0.18 + (i / 26 - 0.5) * 0.2).clamp(0.0, 1.0);
+      c.drawCircle(
+        p * s,
+        s * (0.24 + 0.08 * hash(i)),
+        fill(litBy(sky, mix(const Color(0xFF9A8E80), const Color(0xFFFFF9EC), lit))),
+      );
+    }
+    c
+      ..drawPath(
+        taper(head + Offset(-s * 0.10, -s * 0.04), head + Offset(s * 0.18, s * 0.16), s * 0.40, s * 0.24),
+        fill(face),
+      )
+      ..drawOval(
+        Rect.fromCenter(center: head + Offset(-s * 0.26, -s * 0.12), width: s * 0.36, height: s * 0.15),
+        fill(mix(face, const Color(0xFFFFFFFF), 0.12)),
+      )
+      ..drawCircle(head + Offset(-s * 0.10, -s * 0.24), s * 0.20, fill(litBy(sky, const Color(0xFFF4ECDC))))
+      ..drawCircle(head + Offset(s * 0.04, -s * 0.02), s * 0.035, fill(const Color(0xFFEFE2C0)))
+      ..restore();
+  }
+
+  void _owl(Canvas c, Offset perch, double cw, double t, Sky sky) {
+    final s = cw * 0.098;
+    final since = t - owlAt;
+    final ruffle = math.max(0.0, 1 - since / 0.9);
+    final bob = since < 0.9 ? math.sin(since * 22) * ruffle * s * 0.5 : 0.0;
+    Color lit(Color x) => litBy(sky, x);
+    final dark = lit(const Color(0xFF4A3524)), mid = lit(const Color(0xFF8A6A48));
+    final pale = lit(const Color(0xFFE9D8B4)), warm = lit(const Color(0xFFC49A66));
+    final puff = 1 + 0.10 * ruffle + 0.012 * math.sin(t * 1.4);
+    c
+      ..save()
+      ..translate(perch.dx, perch.dy + bob);
+    // Tail and feet.
+    c.drawPath(taper(Offset(0, -s * 1.4), Offset(s * 0.2, s * 1.5), s * 2.0, s * 1.2), fill(dark));
+    final claw = lit(const Color(0xFFC9A24C));
+    for (final d in [-1.0, 1.0]) {
+      for (var k = -1; k <= 1; k++) {
+        c.drawLine(
+          Offset(d * s * 1.0, -s * 0.5),
+          Offset(d * s * 1.0 + k * s * 0.5, s * 0.35),
+          stroke(claw, s * 0.34),
         );
       }
     }
-    final head = body + Offset(0, -s * 4.4);
-    c.drawOval(Rect.fromCenter(center: head, width: s * 5.6, height: s * 4.4), fill(col));
+    // Body.
+    final body = Rect.fromCenter(center: Offset(0, -s * 4.0), width: s * 6.0 * puff, height: s * 7.8);
+    c.drawOval(
+      body,
+      Paint()
+        ..shader = Gradient.radial(
+          body.center + Offset(s * 1.2, -s * 1.8),
+          s * 5.4,
+          [warm, mid, dark],
+          [0, 0.5, 1],
+        ),
+    );
+    // A pale breast, flecked in rows.
+    final breast = Rect.fromCenter(center: Offset(0, -s * 3.4), width: s * 3.9 * puff, height: s * 6.0);
+    c.drawOval(
+      breast,
+      Paint()..shader = Gradient.linear(breast.topCenter, breast.bottomCenter, [pale, mix(pale, mid, 0.55)]),
+    );
+    for (var row = 0; row < 5; row++) {
+      final y = -s * (5.4 - row * 1.0);
+      final n = row.isEven ? 3 : 4;
+      for (var k = 0; k < n; k++) {
+        final x = (k - (n - 1) / 2) * s * 0.85;
+        c.drawPath(
+          Path()
+            ..moveTo(x - s * 0.20, y)
+            ..quadraticBezierTo(x, y + s * 0.62, x + s * 0.20, y)
+            ..close(),
+          fill(fade(dark, 0.75)),
+        );
+      }
+    }
+    // Folded wings (thrown out when ruffled), with feather edges.
+    for (final d in [-1.0, 1.0]) {
+      c
+        ..save()
+        ..translate(d * s * 2.5, -s * 6.2)
+        ..rotate(-d * (0.10 + 0.85 * ruffle * (0.6 + 0.4 * math.sin(since * 26))));
+      for (var k = 0; k < 4; k++) {
+        c.drawPath(
+          taper(
+            Offset(d * s * 0.10, s * 0.3 * k),
+            Offset(d * s * (0.5 - 0.22 * k), s * (5.6 - 0.75 * k)),
+            s * 1.7,
+            s * 0.55,
+          ),
+          fill(mix(dark, warm, 0.12 + 0.16 * k)),
+        );
+      }
+      c.restore();
+    }
+    // Head: turns to look about, tilts when tapped.
+    final look = math.sin(t * 0.37) > 0.55 ? smooth((math.sin(t * 0.37) - 0.55) * 5) : 0.0;
+    final away = math.sin(t * 0.23) > 0 ? 1.0 : -1.0;
+    c
+      ..translate(0, -s * 8.1)
+      ..rotate(0.22 * ruffle * math.sin(since * 9) + 0.05 * look * away);
+    final head = Rect.fromCenter(center: Offset.zero, width: s * 6.1 * puff, height: s * 5.0);
     for (final d in [-1.0, 1.0]) {
       c.drawPath(
         Path()
-          ..moveTo(head.dx + d * s * 1.4, head.dy - s * 1.6)
-          ..lineTo(head.dx + d * s * 2.6, head.dy - s * 3.2)
-          ..lineTo(head.dx + d * s * 2.6, head.dy - s * 1.2)
+          ..moveTo(d * s * 1.0, -s * 1.7)
+          ..quadraticBezierTo(d * s * 2.3, -s * 2.4, d * s * 2.9, -s * 3.7)
+          ..quadraticBezierTo(d * s * 3.2, -s * 1.8, d * s * 2.5, -s * 0.8)
           ..close(),
-        fill(col),
+        fill(dark),
       );
     }
-    // Eyes: bone rings, gold irises; blink every few seconds.
-    final blink = (t % 4.3) < 0.14 || ruffle > 0.5;
-    for (final d in [-1.0, 1.0]) {
-      final e = head + Offset(d * s * 1.25, -s * 0.1);
-      c.drawCircle(e, s * 1.15, fill(Vase.bone));
-      if (blink) {
-        c.drawLine(e - Offset(s * 0.7, 0), e + Offset(s * 0.7, 0), stroke(Vase.ink, s * 0.35));
-      } else {
-        c.drawCircle(e, s * 0.75, fill(Vase.gold));
-        c.drawCircle(e, s * 0.38, fill(Vase.ink));
-      }
-    }
-    c.drawPath(
-      Path()
-        ..moveTo(head.dx - s * 0.4, head.dy + s * 0.6)
-        ..lineTo(head.dx + s * 0.4, head.dy + s * 0.6)
-        ..lineTo(head.dx, head.dy + s * 1.5)
-        ..close(),
-      fill(Vase.gold),
+    c.drawOval(
+      head,
+      Paint()..shader = Gradient.radial(Offset(s * 0.8, -s * 1.4), s * 4.2, [warm, mid, dark], [0, 0.55, 1]),
     );
+    final turn = look * away * s * 0.55;
+    final blink = (t % 4.7) < 0.15 || ruffle > 0.55;
+    for (final d in [-1.0, 1.0]) {
+      final e = Offset(d * s * 1.28 + turn, s * 0.05);
+      // The facial disc: fine rays around each eye.
+      c.drawCircle(
+        e,
+        s * 1.55,
+        Paint()
+          ..shader = Gradient.radial(
+            e,
+            s * 1.55,
+            [pale, mix(pale, mid, 0.35), mix(mid, dark, 0.4)],
+            [0, 0.72, 1],
+          ),
+      );
+      for (var k = 0; k < 14; k++) {
+        final a = k * math.pi / 7;
+        final o = Offset(math.cos(a), math.sin(a));
+        c.drawLine(e + o * s * 0.95, e + o * s * 1.42, stroke(fade(dark, 0.30), s * 0.08));
+      }
+      if (blink) {
+        c.drawArc(Rect.fromCircle(center: e, radius: s * 0.75), 0.2, 2.74, false, stroke(dark, s * 0.26));
+      } else {
+        c
+          ..drawCircle(e, s * 0.95, fill(const Color(0xFF1A120C)))
+          ..drawCircle(
+            e,
+            s * 0.82,
+            Paint()..shader = Gradient.radial(e, s * 0.82, const [Color(0xFFFFD65A), Color(0xFFD98A1E)]),
+          )
+          ..drawCircle(
+            e + Offset(turn * 0.25, 0),
+            s * (dark == mid ? 0.4 : 0.45),
+            fill(const Color(0xFF0E0907)),
+          )
+          ..drawCircle(e + Offset(s * 0.22, -s * 0.28), s * 0.17, fill(const Color(0xF2FFFFFF)));
+      }
+      // Brows.
+      c.drawLine(
+        e + Offset(-d * s * 0.7, -s * 0.85),
+        e + Offset(d * s * 1.2, -s * 1.5),
+        stroke(mix(pale, mid, 0.2), s * 0.42),
+      );
+    }
+    c
+      ..drawPath(
+        Path()
+          ..moveTo(turn - s * 0.38, s * 0.55)
+          ..quadraticBezierTo(turn, s * 0.25, turn + s * 0.38, s * 0.55)
+          ..quadraticBezierTo(turn + s * 0.22, s * 1.3, turn, s * 1.75)
+          ..quadraticBezierTo(turn - s * 0.22, s * 1.3, turn - s * 0.38, s * 0.55)
+          ..close(),
+        fill(lit(const Color(0xFF3A2E22))),
+      )
+      ..restore();
   }
 
   @override
-  bool shouldRepaint(covariant RestPainter old) =>
-      old.dark != dark || old.owlAt != owlAt || old.skin.id != skin.id || old.day != day || old.plan != plan;
+  bool shouldRepaint(covariant RestPainter old) => true;
 }

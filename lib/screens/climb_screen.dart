@@ -9,7 +9,9 @@ import '../core/ambience.dart';
 import '../core/expedition.dart';
 import '../core/format.dart';
 import '../core/laurels.dart';
+import '../core/page_change.dart';
 import '../core/page_colour.dart';
+import '../core/window.dart';
 import '../core/plan.dart';
 import '../core/poems.dart';
 import '../core/scope.dart';
@@ -19,7 +21,7 @@ import '../core/theme.dart';
 import '../scene/ascent.dart';
 import '../scene/clock.dart';
 import '../scene/rest.dart';
-import '../scene/vase.dart';
+import '../scene/sky.dart';
 import 'home_screen.dart';
 import 'summit_screen.dart';
 
@@ -131,16 +133,11 @@ class _ClimbScreenState extends State<ClimbScreen> {
       if (!mounted) return;
       // Up and out: the climb lifts away as the summit settles in.
       Navigator.of(context).pushReplacement(
-        PageRouteBuilder<void>(
-          transitionDuration: const Duration(milliseconds: 1400),
-          pageBuilder: (_, _, _) => const SummitScreen(),
-          transitionsBuilder: (_, a, _, child) {
-            final e = CurvedAnimation(parent: a, curve: Curves.easeInOutCubic);
-            return FadeTransition(
-              opacity: e,
-              child: ScaleTransition(scale: Tween(begin: 1.12, end: 1.0).animate(e), child: child),
-            );
-          },
+        veilRoute(
+          const SummitScreen(),
+          const Color(0xFFFFE9C8),
+          from: 1.12,
+          over: const Duration(milliseconds: 1400),
         ),
       );
     });
@@ -213,7 +210,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
     if (nav.canPop()) {
       nav.pop();
     } else {
-      nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const HomeScreen()));
+      nav.pushReplacement(veilRoute(const HomeScreen(), homeVeil(context)));
     }
   }
 
@@ -244,11 +241,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
         final day = s.overall(now);
         final short = MediaQuery.sizeOf(context).height < 560;
         final sky = Sky.at(day, night: dark);
-        // The sky's bands and the slope, carried out beside a wide window.
-        setPageColour(
-          sky.edge,
-          bands: [(0.0, sky.top), (0.17, sky.mid), (0.285, sky.low), (0.36, sky.figure)],
-        );
+        setPageColour(sky.edge);
         ascent
           ..skin = skin
           ..plan = _plan
@@ -266,17 +259,13 @@ class _ClimbScreenState extends State<ClimbScreen> {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                RepaintBoundary(
-                  child: AnimatedSwitcher(
+                FullBleed(
+                  builder: (context, _) => AnimatedSwitcher(
                     duration: const Duration(milliseconds: 1400),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
                     // The view draws back from the stone to the valley (and
                     // closes in again for the climb).
-                    transitionBuilder: (child, a) => FadeTransition(
-                      opacity: a,
-                      child: ScaleTransition(scale: Tween(begin: 1.08, end: 1.0).animate(a), child: child),
-                    ),
+                    transitionBuilder: (child, a) =>
+                        Veil(key: child.key, animation: a, colour: sky.haze, from: 1.08, child: child),
                     child: LayoutBuilder(
                       key: ValueKey(resting),
                       builder: (context, box) {
@@ -623,7 +612,7 @@ class _GlassButton extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: Vase.ink.withValues(alpha: 0.75),
+                color: Vase.ink.withValues(alpha: 0.62),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(label.toUpperCase(), style: Type.label(Vase.bone, size: 10.5)),

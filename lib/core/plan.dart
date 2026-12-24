@@ -195,24 +195,20 @@ abstract final class HomeLayout {
   static const ground = 0.70;
 
   /// The mountain: foot, summit and peak height.
-  static const footX = 0.25, summitX = 0.82, peakY = 0.31;
+  static const footX = 0.31, summitX = 0.80, peakY = 0.325;
 
   /// Its far side comes down to here.
   static const backX = 1.06;
 
   /// The sun (or moon), radius as a fraction of the width.
-  static const sunX = 0.2, sunY = 0.29, sunR = 0.062;
+  static const sunX = 0.2, sunY = 0.42, sunR = 0.055;
 
-  /// Sisyphus and the boulder: a figure box this wide (fraction of the
-  /// width), its right edge just short of the mountain's foot.
-  static const figureW = 0.17;
-  static double figureLeft(double w) => footX * w - figureW * w * 1.04;
+  /// The boulder at the mountain's foot: its middle and radius (fractions
+  /// of the width). Sisyphus leans on it from the left.
+  static const stoneX = 0.245, stoneR = 0.064;
 
   /// Samples along the mountain's face.
   static const samples = 72;
-
-  /// The sky's three bands (fractions of the sky's height).
-  static const bands = [0.0, 0.46, 0.76];
 }
 
 /// Shapes in the black-figure style, as plain numbers: circles and

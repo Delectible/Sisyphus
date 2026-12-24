@@ -13,14 +13,16 @@ import '../core/ambience.dart';
 import '../core/browser.dart' as browser;
 import '../core/format.dart';
 import '../core/laurels.dart';
+import '../core/page_change.dart';
 import '../core/page_colour.dart';
+import '../core/window.dart';
 import '../core/poems.dart';
 import '../core/scope.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
 import '../scene/clock.dart';
 import '../scene/summit.dart';
-import '../scene/vase.dart';
+import '../scene/sky.dart';
 import '../widgets/common.dart';
 import '../widgets/laurel.dart';
 import 'climb_screen.dart';
@@ -90,7 +92,7 @@ class _SummitScreenState extends State<SummitScreen> {
     if (nav.canPop()) {
       nav.pop();
     } else {
-      nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const HomeScreen()));
+      nav.pushReplacement(veilRoute(const HomeScreen(), homeVeil(context)));
     }
   }
 
@@ -166,6 +168,7 @@ class _SummitScreenState extends State<SummitScreen> {
           final short = box.maxWidth > box.maxHeight;
           final sceneH = box.maxHeight * (short ? 0.9 : 0.44);
           return SingleChildScrollView(
+            clipBehavior: Clip.none,
             child: Column(
               children: [
                 RepaintBoundary(
@@ -180,8 +183,8 @@ class _SummitScreenState extends State<SummitScreen> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              RepaintBoundary(
-                                child: CustomPaint(
+                              FullBleed(
+                                builder: (context, _) => CustomPaint(
                                   painter: SummitPainter(
                                     clock,
                                     dark: dark,
@@ -292,9 +295,9 @@ class _SummitScreenState extends State<SummitScreen> {
                               onTap: () {
                                 _continuing = true;
                                 AppScope.of(context).expedition.begin();
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute<void>(builder: (_) => const ClimbScreen()),
-                                );
+                                Navigator.of(
+                                  context,
+                                ).pushReplacement(veilRoute(const ClimbScreen(), homeVeil(context)));
                               },
                             ),
                           ),

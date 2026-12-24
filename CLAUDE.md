@@ -40,7 +40,7 @@ Same workflow as Darkroom (Delectible/Darkroom).
 ## Browser
 
 - sisyphus.dingodigital.app is the same app built for the web
-  (`flutter build web --release`, then `node tool/deploy.mjs`: a
+  (`flutter build web --release --wasm`, then `node tool/deploy.mjs`: a
   Cloudflare Worker named `sisyphus`, address in `project.json`). Put it
   live with every push to `main`, after the build's `check` job passes.
 - Web-only code lives in `lib/core/browser_web.dart` (notifications through
@@ -61,6 +61,8 @@ Same workflow as Darkroom (Delectible/Darkroom).
   changing `com.dingo.sisyphus`.
 - Image or audio assets: scenes are drawn in code (`lib/scene/`) and sounds
   synthesised (`lib/core/ambience.dart`) to keep the download small. The
+  art is lit and detailed on purpose (fragment programs in `shaders/`); he
+  found the flat vase style a step down, so don't simplify it. The
   icon is generated (`tool/icon/make_icons.py`).
 - Driving the scenes from a vsync Ticker: `SceneClock` runs at the
   Settings frame rate (60/30) and stops in the background; keep it that way
