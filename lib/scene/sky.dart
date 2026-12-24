@@ -220,7 +220,10 @@ void drawSky(
   double cloud = 0.5,
   double flash = 0,
   List<Rect> clear = const [],
+  Rect? art,
 }) {
+  // [art]: the box the sky is composed in, when [r] shows more or less.
+  final own = art ?? r;
   if (!Gpu.ready) {
     c.drawRect(
       r,
@@ -231,14 +234,14 @@ void drawSky(
     return;
   }
   final sh = Gpu.shader('sky');
-  Rect? box(int i) => i < clear.length ? clear[i].shift(-r.topLeft) : null;
+  Rect? box(int i) => i < clear.length ? clear[i].shift(-own.topLeft) : null;
   Uniforms(sh)
-    ..size(r.size)
+    ..size(own.size)
     ..f(t)
     ..colour(s.top)
     ..colour(s.mid)
     ..colour(s.low)
-    ..at(sunAt - r.topLeft)
+    ..at(sunAt - own.topLeft)
     ..f(sunR)
     ..colour(s.sun)
     ..f(s.stars)
@@ -251,8 +254,8 @@ void drawSky(
     ..noise();
   c
     ..save()
-    ..translate(r.left, r.top)
-    ..drawRect(Offset.zero & r.size, Paint()..shader = sh)
+    ..translate(own.left, own.top)
+    ..drawRect(r.shift(-own.topLeft), Paint()..shader = sh)
     ..restore();
 }
 

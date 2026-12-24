@@ -2,7 +2,7 @@
 /// pubspec.yaml's `version:` for every user-visible change.
 class AppInfo {
   static const name = 'Sisyphus';
-  static const version = '0.3.0';
+  static const version = '0.3.1';
 
   /// Play's "What's new" / TestFlight's "What to Test" for this build: one
   /// plain-words line (tool/play/whats_new.py reads it).

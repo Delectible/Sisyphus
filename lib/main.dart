@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,7 +19,7 @@ Future<void> main() async {
     // Browsers mostly can't lock the screen's turn.
   }
   // The scenes' shader programs; a device that's slow with them starts without.
-  final art = Gpu.load().timeout(const Duration(seconds: 4), onTimeout: () {});
+  final art = Gpu.load().timeout(const Duration(seconds: kIsWeb ? 20 : 4), onTimeout: () {});
   final prefs = await SharedPreferences.getInstance();
   await Alerts.instance.init();
   final settings = Settings(prefs);

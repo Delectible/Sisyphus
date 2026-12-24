@@ -1,1 +1,12 @@
-{"name":"Sisyphus","id":"sisyphus","appId":"com.dingo.sisyphus","site":"sisyphus.dingodigital.app","about":"A focus timer with a myth in it.","colour":"#B65634","public":true,"apps":true,"frameAncestors":"'self' https://dingodigital.app"}
+{
+  "name": "Sisyphus",
+  "id": "sisyphus",
+  "appId": "com.dingo.sisyphus",
+  "site": "sisyphus.dingodigital.app",
+  "about": "A focus timer with a myth in it.",
+  "colour": "#B65634",
+  "public": true,
+  "apps": true,
+  "frameAncestors": "'self' https://dingodigital.app",
+  "readBy": "https://dingodigital.app"
+}

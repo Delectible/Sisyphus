@@ -184,13 +184,15 @@ void drawMist(Canvas c, Rect r, double t, Color color, {double alpha = 0.5, int 
         r.left +
         ((hash(seed + i * 7) * (r.width + w) + t * (3 + 4 * hash(seed + i))) % (r.width + w)) -
         w / 2;
+    // It comes and goes softly where it starts over.
+    final ends = smooth((x - r.left + w / 2) / (w / 2)) * smooth((r.right + w / 2 - x) / (w / 2));
     final y = r.top + r.height * (0.3 + 0.5 * hash(seed + i * 11));
     final h = r.height * (0.5 + 0.5 * hash(seed + i * 13));
     c
       ..save()
       ..translate(x, y)
       ..scale(1, h / w);
-    glow(c, Offset.zero, w / 2, fade(color, alpha * (0.5 + 0.5 * math.sin(t * 0.13 + i * 1.7).abs())));
+    glow(c, Offset.zero, w / 2, fade(color, ends * alpha * (0.5 + 0.5 * math.sin(t * 0.13 + i * 1.7).abs())));
     c.restore();
   }
 }

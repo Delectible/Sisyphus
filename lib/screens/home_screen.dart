@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/format.dart';
 import '../core/laurels.dart';
+import '../core/opening.dart';
 import '../core/page_colour.dart';
 import '../core/window.dart';
 import '../core/page_change.dart';
@@ -45,6 +46,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   late final _go = AnimationController(vsync: this, duration: const Duration(milliseconds: 760));
   bool _going = false;
 
+  // In the browser the scene first lies still over the page's own picture
+  // of it; then your mountains, the words and the buttons join it.
+  late final _arrive = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 550),
+    value: Opening.done.value ? 1 : 0,
+  );
+  void _opened() {
+    clock.start();
+    _replan();
+    _arrive.forward();
+    _warm();
+  }
+
+  // Everything the climb needs, made ready while home is on screen.
+  void _warm() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) Gpu.warmUp(night: Theme.of(context).brightness == Brightness.dark);
+  });
+
   // The painting moves (clouds, birds, fires) while home is on top.
   final clock = SceneClock();
   late final AppLifecycleListener _life = AppLifecycleListener(
@@ -55,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   );
   bool _covered = false;
   void _wake() {
-    if (!_covered) clock.start();
+    if (!_covered && Opening.done.value) clock.start();
   }
 
   Settings? _settings;
@@ -66,11 +86,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   void initState() {
     super.initState();
     _life;
-    clock.start();
-    // Everything the climb needs, made ready while home is on screen.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Gpu.warmUp(night: Theme.of(context).brightness == Brightness.dark);
-    });
+    if (Opening.done.value) {
+      clock.start();
+      _warm();
+    } else {
+      Opening.done.addListener(_opened);
+    }
   }
 
   @override
@@ -113,6 +134,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     clock.dispose();
     _shape.dispose();
     _go.dispose();
+    _arrive.dispose();
+    Opening.done.removeListener(_opened);
     super.dispose();
   }
 
@@ -125,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   );
 
   void _replan() {
+    if (!Opening.done.value) return;
     final next = _plan(_settings!).profile(HomeLayout.samples);
     if (_same(next, _to)) return;
     _from = _lerp(_from, _to, Curves.easeInOutCubic.transform(_shape.value));
@@ -167,6 +191,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     final groundCol = homeGround(night: night);
     const onGround = Vase.bone;
     setPageColour(_edge = sky.edge);
+    if (!Opening.done.value) {
+      Opening.same = Theme.of(context).brightness == MediaQuery.platformBrightnessOf(context);
+    }
     return Scaffold(
       backgroundColor: groundCol,
       body: LayoutBuilder(
@@ -176,11 +203,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
           // Begin on the right, no quote.
           final wide = w > h * 1.15 && h < 600;
           final pw = wide ? math.min(w * 0.56, h * 1.15) : w;
+          final sw = HomeLayout.scene(pw, h, side: wide);
+          double sceneX(double f) => pw / 2 + (f - 0.5) * sw;
           final figure = Offset(
-            pw * (HomeLayout.stoneX - HomeLayout.stoneR * 0.9),
-            h * HomeLayout.ground - pw * 0.07,
+            sceneX(HomeLayout.stoneX - HomeLayout.stoneR * 0.9),
+            h * HomeLayout.ground - sw * 0.07,
           );
-          final top = MediaQuery.paddingOf(context).top;
           return AnimatedBuilder(
             animation: _go,
             builder: (context, child) {
@@ -207,17 +235,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
               listenable: Listenable.merge([s, stats, _shape]),
               builder: (context, _) {
                 final profile = _lerp(_from, _to, Curves.easeInOutCubic.transform(_shape.value));
-                final plan = _plan(s);
+                // (Until the first picture has gone, the plan drawn in it.)
+                final plan = _plan(s), shown = Opening.done.value ? plan : Plan.standard;
                 final done = _shape.isAnimating || _shape.value < 1 ? _shape.value : 1.0;
                 final summit = DateTime.now().add(Duration(minutes: plan.total.round()));
                 final groundY = h * HomeLayout.ground;
-                final peakTop = groundY - (groundY - h * HomeLayout.peakY) * profile.last;
-                final labelRight = pw * (1 - HomeLayout.summitX) + 14 + (wide ? w - pw : 0);
-                // Where text sits on the sky: no stars there.
-                final clear = [
-                  if (!wide) Rect.fromLTWH(0, 0, w, top + 48 + h * 0.025 + 96),
-                  Rect.fromLTWH(pw * HomeLayout.summitX - 120, peakTop - 46, 120, 46),
-                ];
+                final peakTop =
+                    groundY -
+                    (HomeLayout.ground - HomeLayout.peakY) *
+                        HomeLayout.refH /
+                        HomeLayout.refW *
+                        sw *
+                        profile.last;
+                final labelRight = w - sceneX(HomeLayout.summitX) + 14;
                 final topBar = Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(
@@ -274,17 +304,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                       builder: (context, past) => CustomPaint(
                         painter: HomePainter(
                           clock,
-                          past: past,
+                          arrive: _arrive,
+                          middle: past + pw / 2,
+                          groundY: groundY,
+                          width: sw,
                           go: _go,
                           profile: profile,
-                          plan: plan,
+                          plan: shown,
                           settled:
                               _to.length == profile.length && (done == 1 || done == 0 && !_shape.isAnimating),
                           grow: _shape.isAnimating ? done : 1,
                           sky: sky,
                           skin: skinById(s.skin),
                           range: [for (final r in stats.recent.take(6)) planOf(r)],
-                          clear: clear,
                         ),
                       ),
                     ),
@@ -293,16 +325,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                 final summitLabel = Positioned(
                   right: labelRight,
                   top: peakTop - 46,
-                  child: IgnorePointer(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('SUMMIT', style: Type.label(sky.text, size: 10.5)),
-                        Text(
-                          timeOfDay(summit),
-                          style: Type.number(sky.text, size: 17, weight: FontWeight.w600),
-                        ),
-                      ],
+                  child: FadeTransition(
+                    opacity: _arrive,
+                    child: IgnorePointer(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('SUMMIT', style: Type.label(sky.text, size: 10.5)),
+                          Text(
+                            timeOfDay(summit),
+                            style: Type.number(sky.text, size: 17, weight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -316,14 +351,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                           Expanded(
                             child: ColoredBox(
                               color: groundCol,
-                              child: SafeArea(
-                                left: false,
-                                child: Column(
-                                  children: [
-                                    topBar,
-                                    title(onGround, 28),
-                                    Expanded(child: foot),
-                                  ],
+                              child: FadeTransition(
+                                opacity: _arrive,
+                                child: SafeArea(
+                                  left: false,
+                                  child: Column(
+                                    children: [
+                                      topBar,
+                                      title(onGround, 28),
+                                      Expanded(child: foot),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -339,24 +377,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                   children: [
                     painting,
                     summitLabel,
-                    SafeArea(
-                      child: Column(
-                        children: [
-                          topBar,
-                          SizedBox(height: h * 0.025),
-                          title(sky.text, 36),
-                          const SizedBox(height: 6),
-                          Text(
-                            'One must imagine Sisyphus happy.',
-                            style: Type.title(
-                              sky.text,
-                              size: 14,
-                              weight: FontWeight.w400,
-                            ).copyWith(letterSpacing: 1.2),
-                          ),
-                          const SizedBox(height: 1),
-                          Text('Albert Camus', style: Type.text(sky.text.withValues(alpha: 0.75), size: 12)),
-                        ],
+                    FadeTransition(
+                      opacity: _arrive,
+                      child: SafeArea(
+                        child: Column(
+                          children: [
+                            topBar,
+                            SizedBox(height: h * 0.025),
+                            title(sky.text, 36),
+                            const SizedBox(height: 6),
+                            Text(
+                              'One must imagine Sisyphus happy.',
+                              style: Type.title(
+                                sky.text,
+                                size: 14,
+                                weight: FontWeight.w400,
+                              ).copyWith(letterSpacing: 1.2),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              'Albert Camus',
+                              style: Type.text(sky.text.withValues(alpha: 0.75), size: 12),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     Positioned(
@@ -364,7 +408,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                       right: 0,
                       top: groundY,
                       bottom: 0,
-                      child: SafeArea(top: false, child: foot),
+                      child: FadeTransition(
+                        opacity: _arrive,
+                        child: SafeArea(top: false, child: foot),
+                      ),
                     ),
                   ],
                 );

@@ -227,17 +227,26 @@ class Still {
   ui.Image? _img;
   Object? _key;
 
-  void draw(Canvas c, Rect r, Object key, void Function(Canvas c) paint) {
-    final k = (r, key, Gpu.age, Gpu.dpr);
+  void draw(
+    Canvas c,
+    Rect r,
+    Object key,
+    void Function(Canvas c) paint, {
+    double scale = 1,
+    double alpha = 1,
+  }) {
+    // [scale]: how much larger the canvas shows it.
+    final px = Gpu.dpr * scale;
+    final k = (r, key, Gpu.age, px);
     if (_key != k) {
       final rec = PictureRecorder();
       final pc = Canvas(rec)
-        ..scale(Gpu.dpr)
+        ..scale(px)
         ..translate(-r.left, -r.top);
       paint(pc);
       final pic = rec.endRecording();
       _img?.dispose();
-      _img = pic.toImageSync((r.width * Gpu.dpr).ceil(), (r.height * Gpu.dpr).ceil());
+      _img = pic.toImageSync((r.width * px).ceil(), (r.height * px).ceil());
       pic.dispose();
       _key = k;
     }
@@ -245,8 +254,10 @@ class Still {
     c.drawImageRect(
       img,
       Offset.zero & Size(img.width.toDouble(), img.height.toDouble()),
-      r.topLeft & Size(img.width / Gpu.dpr, img.height / Gpu.dpr),
-      Paint()..filterQuality = FilterQuality.low,
+      r.topLeft & Size(img.width / px, img.height / px),
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..color = Color.fromRGBO(255, 255, 255, alpha),
     );
   }
 }
@@ -333,6 +344,58 @@ class Pose {
       face: (0.94, -0.34),
       toeN: toe(n),
       toeF: toe(b),
+    );
+  }
+
+  /// Standing at the foot of the mountain with his arms out for the stone
+  /// (it isn't there yet), and taking its weight. For the way in from
+  /// dingodigital.app; same place and scale as [Pose.pushing].
+  static final waiting = _standing(
+    'wait',
+    (-1.66, 0.835),
+    (-1.575, 1.297),
+    (-1.515, 1.560),
+    (-1.40, 0.085),
+    (-1.90, 0.085),
+    const [(-1.310, 1.255, 0.20), (-1.070, 1.330, 0.15), (-1.330, 1.350, -0.20), (-1.095, 1.455, -0.15)],
+    (0.985, -0.17),
+  );
+  static final catching = _standing(
+    'catch',
+    (-1.68, 0.775),
+    (-1.380, 1.140),
+    (-1.215, 1.350),
+    (-1.46, 0.085),
+    (-2.08, 0.085),
+    const [(-1.110, 1.000, 0.20), (-0.845, 1.000, 0.15), (-1.080, 1.100, -0.20), (-0.810, 1.130, -0.15)],
+    (0.96, -0.28),
+  );
+
+  static Pose _standing(
+    String name,
+    (double, double) pelvis,
+    (double, double) chest,
+    (double, double) head,
+    (double, double) near,
+    (double, double) far,
+    List<(double, double, double)> arms,
+    (double, double) face,
+  ) {
+    final kn = _knee(pelvis, near, 1), kf = _knee(pelvis, far, 1);
+    return Pose(
+      name,
+      (left: -2.62, top: 1.80, width: 2.05, height: 1.86),
+      [
+        (pelvis.$1, pelvis.$2, 0),
+        (chest.$1, chest.$2, 0),
+        (head.$1, head.$2, 0),
+        ...arms,
+        (kn.$1, kn.$2, 0.10),
+        (near.$1, near.$2, 0.10),
+        (kf.$1, kf.$2, -0.10),
+        (far.$1, far.$2, -0.10),
+      ],
+      face: face,
     );
   }
 

@@ -8,6 +8,7 @@ import 'core/page_colour.dart';
 import 'core/ambience.dart';
 import 'core/expedition.dart';
 import 'core/laurels.dart';
+import 'core/opening.dart';
 import 'core/scope.dart';
 import 'core/settings.dart';
 import 'core/stats.dart';
@@ -45,6 +46,7 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SceneClock.watch();
+    Opening.watch();
   }
 
   @override

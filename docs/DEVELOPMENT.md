@@ -31,10 +31,8 @@ don't keep (CI does the same), then `flutter pub get`.
   audio, respects silent mode).
 - `lib/core/poems.dart`: summit poems by mood, owl lines, Motivate cheers.
 - `lib/core/plan.dart`: a session's shape (`Plan`: phases in minutes,
-  height at any point), where home puts things (`HomeLayout`) and the
-  figures as plain circles and polygons. Pure Dart, so
-  `tool/web/first_frame.dart` draws the same home into `web/index.html`
-  (run it again after changing any of them).
+  height at any point) and where home puts things (`HomeLayout`). Pure
+  Dart, so `tool/web/first_frame.dart` can use it.
 - `lib/scene/`: `CustomPainter`s for the scenes, driven by `SceneClock` (a
   timer at the Settings frame rate that lands on screen frames; drops to an
   even 30 on a device that can't keep up, stops when the app is hidden;
@@ -56,6 +54,12 @@ don't keep (CI does the same), then `flutter pub get`.
   (`Veil`), so no frame draws two full screens. `lib/core/window.dart`: in
   a wide browser window pages keep a phone's width and scenes fill the
   window (`FullBleed`).
+- The site's first picture: `sh tool/web/first.sh` renders home's layers
+  (`HomeScene`, at time 0) into `web/first/` and writes the FIRST-FRAME
+  block in `web/index.html`; run it after changing home, its sky, the
+  standard plan or Sisyphus. `HomeLayout` has the space it's all drawn in.
+  `lib/core/opening.dart` + `web/flutter_bootstrap.js` hand over from
+  picture to app; `tool/web/check_first.cjs` takes both for a pixel check.
 - `lib/widgets/range.dart`: the Ledger's range (one mountain per finished
   session) and the week frieze.
 - `lib/screens/`: the screens. `AppScope` hands settings / stats /

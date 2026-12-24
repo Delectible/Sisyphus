@@ -40,7 +40,10 @@ export default {
     // An address without a file ending is a page of the app itself.
     const hit = files[name] ?? (name.split('/').pop().includes('.') ? undefined : files['/index.html']);
     if (!hit) return new Response('Not found', {status: 404, headers: always});
-    const [body, type, hash] = hit, headers = {...always, 'Content-Type': type, ETag: 'W/"' + hash + '"', 'Cache-Control': /-[\\w-]{8,}\\.\\w+$/.test(name) && name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'};
+    const [body, type, hash] = hit, open = ${JSON.stringify(project.readBy ?? null)};
+    // The page and its first picture may be read by project.json's readBy (dingodigital.app animates them on the way in).
+    const shared = open && (hit === files['/index.html'] || name.startsWith('/first/')) ? {'Access-Control-Allow-Origin': open, 'Cross-Origin-Resource-Policy': 'cross-origin', Vary: 'Origin'} : {};
+    const headers = {...always, ...shared, 'Content-Type': type, ETag: 'W/"' + hash + '"', 'Cache-Control': /-[\\w-]{8,}\\.\\w+$/.test(name) && name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'};
     if ((request.headers.get('If-None-Match') ?? '').includes(hash)) return new Response(null, {status: 304, headers});
     return new Response(request.method === 'HEAD' ? null : body, {headers: {...headers, 'Content-Encoding': 'br'}, encodeBody: 'manual'});
   },

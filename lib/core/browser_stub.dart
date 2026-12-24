@@ -6,6 +6,7 @@ bool get notifyAllowed => false;
 Future<bool> askNotify() async => false;
 Future<void> notify(String title, String body) async {}
 
+void sceneDrawn({required bool same}) {}
 void setTitle(String title) {}
 void vibrate(int ms) {}
 void download(Uint8List bytes, String name, String type) {}

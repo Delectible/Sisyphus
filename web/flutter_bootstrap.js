@@ -3,23 +3,31 @@
 
 // No Flutter service worker: it unregisters itself on start and would take
 // web/sw.js (the notification worker, same scope) down with it.
-const dropFirstPicture = () => document.getElementById('ff')?.remove();
-window.addEventListener('flutter-first-frame', () => {
-  // The app comes up softly out of the first picture.
-  document.querySelector('flutter-view')?.animate([{opacity: 0}, {opacity: 1}], {duration: 420, easing: 'ease-out'});
-  // (Flutter says so when the frame is handed over; a slow device can take
-  // seconds more to show it. Behind the app the picture costs nothing.)
-  setTimeout(dropFirstPicture, 20000);
-}, {once: true});
+
+// The page opens on a picture of the app's first scene (#ff, behind
+// Flutter's view). The app stays unseen until it says that scene is really
+// on screen ('scene-drawn', lib/core/opening.dart). Then it's laid over the
+// picture: quickly when they're the same, slower when the app opens on
+// something else (a session under way, the other theme).
+const hide = document.createElement('style');
+hide.textContent = 'flutter-view{opacity:0}';
+document.head.append(hide);
+let shown = false;
+const show = (ms) => {
+  if (shown) return;
+  shown = true;
+  const view = document.querySelector('flutter-view');
+  hide.remove();
+  const fade = view?.animate([{opacity: 0}, {opacity: 1}], {duration: ms, easing: 'ease-out'});
+  setTimeout(() => document.getElementById('ff')?.remove(), fade ? ms + 300 : 0);
+};
+window.addEventListener('scene-drawn', (e) => requestAnimationFrame(() => show(e.detail ? 120 : 500)), {once: true});
+// Whatever happens, the app is never kept hidden.
+window.addEventListener('flutter-first-frame', () => setTimeout(() => show(500), 30000), {once: true});
 
 _flutter.loader.load({
   onEntrypointLoaded: async (engineInitializer) => {
     const runner = await engineInitializer.initializeEngine();
     await runner.runApp();
-    // The painted first picture sits behind Flutter's view (z-index -1), so
-    // the app simply paints over it; it's dropped a while after Flutter's
-    // first frame (or after a few seconds whatever happens). Its style
-    // stays: the page behind never turns cream.
-    setTimeout(dropFirstPicture, 30000);
   },
 });

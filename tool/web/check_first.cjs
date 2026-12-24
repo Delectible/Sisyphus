@@ -1,0 +1,53 @@
+// The page's first picture against the app's own first scene, by pixels.
+//   flutter build web --release --wasm
+//   NODE_PATH=$(npm root -g) node tool/web/check_first.cjs OUT 412x915 day [scale]
+// Writes OUT/<size>-<mode>-{page,app}.png; compare them with any tool.
+const http = require('http'), fs = require('fs'), path = require('path'), {chromium} = require('playwright');
+const dir = path.join(__dirname, '../../build/web'), [out, size, mode, scale = '1'] = process.argv.slice(2);
+const [width, height] = size.split('x').map(Number), name = `${out}/${size}-${mode}`;
+const T = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp'};
+const send = f => ({contentType: T[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f)});
+let hold = true, asked = [];
+const srv = http.createServer(async (q, r) => {
+  let p = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
+  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(dir, 'index.html');
+  if (p.includes('/first/')) asked.push(path.basename(p));
+  // The app waits until the picture has been taken.
+  while (hold && p.endsWith('flutter_bootstrap.js')) await new Promise(s => setTimeout(s, 50));
+  const {contentType, body} = send(p);
+  r.writeHead(200, {'content-type': contentType, 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless'});
+  r.end(body);
+}).listen(0, async () => {
+  const b = await chromium.launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
+  try {
+    const c = await b.newContext({viewport: {width, height}, colorScheme: mode === 'night' ? 'dark' : 'light', deviceScaleFactor: +scale});
+    const p = await c.newPage();
+    p.on('pageerror', e => console.log(name, e.message.slice(0, 300)));
+    // Flutter's engine, from the build instead of Google's servers.
+    await p.route(u => u.hostname !== 'localhost', r => {
+      const parts = new URL(r.request().url()).pathname.split('/').slice(3), f = path.join(dir, 'canvaskit', ...parts);
+      return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill(send(f)) : r.abort();
+    });
+    // Once the scene is drawn, no more frames: it stays the first one.
+    await p.addInitScript(() => addEventListener('scene-drawn', e => {
+      e.stopImmediatePropagation();
+      window.drawn = {ms: Math.round(performance.now()), same: e.detail};
+      window.requestAnimationFrame = () => 0;
+    }));
+    await p.goto(`http://localhost:${srv.address().port}`, {waitUntil: 'commit'});
+    await p.waitForSelector('#ff', {state: 'attached'});
+    await p.waitForTimeout(1200);
+    await p.screenshot({path: `${name}-page.png`});
+    hold = false;
+    const from = await p.evaluate(() => performance.now());
+    await p.waitForFunction(() => window.drawn, null, {timeout: 60000, polling: 100});
+    const d = await p.evaluate(() => window.drawn);
+    await p.evaluate(() => {
+      document.getElementById('ff').remove();
+      for (const s of document.querySelectorAll('style')) if (s.textContent.startsWith('flutter-view')) s.remove();
+    });
+    await p.screenshot({path: `${name}-app.png`, timeout: 30000});
+    console.log(name.split('/').pop(), 'app after', Math.round(d.ms - from), 'ms, same', d.same, '| loaded', [...new Set(asked)].join(' '));
+  } catch (e) { console.log(name, 'FAILED', e.message.slice(0, 200)); }
+  await b.close(); srv.close();
+});

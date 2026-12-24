@@ -60,6 +60,11 @@ Future<void> notify(String title, String body) async {
   } catch (_) {}
 }
 
+/// Tells web/flutter_bootstrap.js that the app's first scene is on screen.
+void sceneDrawn({required bool same}) {
+  web.window.dispatchEvent(web.CustomEvent('scene-drawn', web.CustomEventInit(detail: same.toJS)));
+}
+
 void setTitle(String title) => web.document.title = title;
 
 void vibrate(int ms) {

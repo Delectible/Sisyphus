@@ -86,3 +86,11 @@ Requests by number, newest last.
    window, pages take turns, new first picture that the app fades in over,
    no accidental selecting or bouncing. Also carries the site's opening
    fixes made after 0.2.3.
+10. **0.3.1** The way into the site (feedback through the hub: a low-detail
+    figure, then a fade to a different picture). The page's first picture
+    is now the home scene itself, rendered by the app's own code into
+    layers (`web/first/`, WebP, about 160 kB for a phone; the website only,
+    never in the app). Home is drawn in one fixed space and scaled, so the
+    picture lies exactly under it in any window. The app holds still until
+    its scene is really on screen, then comes to life and the words and
+    buttons fade in. dingodigital.app may read the layers (`readBy`).

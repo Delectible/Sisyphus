@@ -191,10 +191,20 @@ List<(double, double)> mountainOutline(
 /// Where the home picture puts things, as fractions of the screen's width
 /// (x) and height (y). The web page's first picture uses the same numbers.
 abstract final class HomeLayout {
-  /// The ground line; the dark band of the vase's foot below it.
+  /// The ground line, as a fraction of the screen's height.
   static const ground = 0.70;
 
-  /// The mountain: foot, summit and peak height.
+  /// The scene is always drawn in the same space, [refW] x [refH] with the
+  /// ground at [refGround], then scaled to [scene] wide and centred on the
+  /// ground line. So the web page's first picture (web/first/, made by
+  /// tool/web/first_art.dart) lies exactly under it in any window.
+  static const refW = 412.0, refH = 915.0, refGround = refH * ground;
+
+  /// How wide the scene is on a screen [w] x [h]; [side]: a phone on its
+  /// side, where the plan sits beside the painting.
+  static double scene(double w, double h, {bool side = false}) => side ? h * 0.6 : math.min(w, h * 0.45);
+
+  /// The mountain: foot, summit and peak height (fractions of the space).
   static const footX = 0.31, summitX = 0.80, peakY = 0.325;
 
   /// Its far side comes down to here.
@@ -209,83 +219,15 @@ abstract final class HomeLayout {
 
   /// Samples along the mountain's face.
   static const samples = 72;
-}
 
-/// Shapes in the black-figure style, as plain numbers: circles and
-/// polygons in a 100-unit box. The app paints them; the web page's first
-/// picture writes them as SVG.
-sealed class Shape {
-  const Shape();
-}
-
-class Disc extends Shape {
-  const Disc(this.x, this.y, this.r);
-  final double x, y, r;
-}
-
-class Poly extends Shape {
-  const Poly(this.points);
-  final List<(double, double)> points;
-}
-
-/// A limb from a to b, wa wide at a and wb at b, with round ends.
-Poly limb((double, double) a, (double, double) b, double wa, double wb) {
-  final dx = b.$1 - a.$1, dy = b.$2 - a.$2;
-  final len = math.sqrt(dx * dx + dy * dy);
-  if (len == 0) return Poly([a]);
-  final ang = math.atan2(dy, dx);
-  final pts = <(double, double)>[];
-  // Cap at b (half turn), then cap at a.
-  for (var i = 0; i <= 6; i++) {
-    final t = ang - math.pi / 2 + math.pi * i / 6;
-    pts.add((b.$1 + math.cos(t) * wb / 2, b.$2 + math.sin(t) * wb / 2));
-  }
-  for (var i = 0; i <= 6; i++) {
-    final t = ang + math.pi / 2 + math.pi * i / 6;
-    pts.add((a.$1 + math.cos(t) * wa / 2, a.$2 + math.sin(t) * wa / 2));
-  }
-  return Poly(pts);
-}
-
-/// Sisyphus pushing the boulder, side view, ground line at y = 98. [step]
-/// moves the legs a little (-1..1). The boulder is shape 0.
-List<Shape> pusher({double step = 0}) {
-  final b = step * 2;
-  return [
-    const Disc(81, 68, 30),
-    const Disc(38, 37, 6.4),
-    const Poly([(42, 39), (46, 45), (39, 43)]),
-    limb((26, 66), (41, 44), 13, 11),
-    limb((39, 47), (57, 50), 4.6, 4),
-    limb((41, 51), (54.5, 56), 4.6, 4),
-    const Poly([(21, 60), (33, 62), (31, 76), (15, 74)]),
-    limb((22, 72), (8 - b, 96), 6.5, 4.5),
-    limb((28, 72), (36 + b, 82), 6.5, 5),
-    limb((36 + b, 82), (33 + b, 96), 5, 4.2),
-    limb((8 - b, 96), (2 - b, 98.5), 4, 3),
-    limb((33 + b, 96), (39 + b, 96.5), 4, 3),
-  ];
-}
-
-/// Sisyphus sitting with his back to the boulder, knees up, looking out:
-/// the rest and the summit. Boulder is shape 0, centred at (72, 66).
-List<Shape> sitter({double breathe = 0}) {
-  final lift = breathe * 0.8;
-  return [
-    const Disc(72, 66, 32),
-    Disc(36, 40 - lift, 6.6),
-    Poly([(31, 43 - lift), (27, 49 - lift), (33, 47 - lift)]),
-    limb((40, 82), (37, 50 - lift), 14, 11),
-    // Arm resting on the knee.
-    limb((36, 54 - lift), (22, 70), 4.6, 4.2),
-    limb((22, 70), (16, 66), 4.2, 3.6),
-    // Legs: thigh up to the knee, shin down to the ground.
-    limb((38, 84), (18, 70), 9, 7.5),
-    limb((18, 70), (14, 95), 7, 5),
-    limb((14, 95), (6, 97.5), 4.5, 3.2),
-    // Tunic over the hips.
-    const Poly([(30, 74), (46, 74), (48, 92), (28, 92)]),
-  ];
+  // The first picture's layers: left, top, width, height in the space.
+  static const skyBox = (-66.0, -84.0, 544.0, 732.0);
+  static const skyWide = (-948.0, 0.0, 2308.0, 648.0);
+  static const landBox = (-66.0, 256.0, 544.0, 448.0);
+  static const landWide = (-948.0, 256.0, 2308.0, 448.0);
+  static const shadowBox = (4.0, 628.0, 160.0, 30.0);
+  static const stoneBox = (68.94, 583.13, 64.0, 64.0);
+  static const figureBox = (16.0, 584.0, 68.0, 60.0);
 }
 
 /// Deterministic 0..1 noise for an integer seed.
