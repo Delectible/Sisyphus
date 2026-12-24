@@ -17,6 +17,8 @@ Same workflow as Darkroom (Delectible/Darkroom).
   send_later ~20 min, check the run, and once the `play` job has uploaded
   (+2 min) PushNotification: version, build, one line of what's new (or
   the failure).
+  A green `play` job is not proof: it passes without uploading when
+  `PLAY_SERVICE_ACCOUNT_JSON` is missing. Read its log first.
 - User-visible change: bump `pubspec.yaml` version+build and
   `AppInfo.version`; set `AppInfo.latest` (Play's "What's new", plain
   words). Unpushed changes share one version.
