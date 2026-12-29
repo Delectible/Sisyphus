@@ -33,10 +33,35 @@ class SceneClock extends ChangeNotifier {
   static final _paint = <int>[];
   static int _late = 0;
 
-  /// Watches how long frames take to paint.
-  static void watch() => SchedulerBinding.instance.addTimingsCallback(
-    (frames) => judge([for (final f in frames) f.rasterDuration.inMicroseconds]),
-  );
+  /// Watches how long frames take to paint. (A browser can't tell how long
+  /// the graphics chip took: there [pace] goes by how often frames come.)
+  static void watch() {
+    if (kIsWeb) return;
+    SchedulerBinding.instance.addTimingsCallback(
+      (frames) => judge([for (final f in frames) f.rasterDuration.inMicroseconds]),
+    );
+  }
+
+  static final _steps = <int>[];
+
+  /// Takes the time between two steps (microseconds). When they keep coming
+  /// late, the scene goes down to a rate this browser can hold: 60, 30, 15.
+  @visibleForTesting
+  static void pace(int us) {
+    // (Away in another tab, or a page opening: says nothing.)
+    if (us > 1500000 || cap.value == 15) return;
+    _steps.add(us);
+    if (_steps.length < 30 && _steps.fold(0, (a, b) => a + b) < 2000000) return;
+    _steps.sort();
+    final middle = _steps[_steps.length ~/ 2];
+    _steps.clear();
+    final now = math.min(_asked, cap.value);
+    _late = middle > 1400000 ~/ now ? _late + 1 : 0;
+    if (_late < 2) return;
+    _late = 0;
+    cap.value = middle > 50000 ? 15 : (middle > 24000 || now <= 60 ? 30 : 60);
+    if (now <= 30) cap.value = 15;
+  }
 
   /// Takes painting times (microseconds), and lowers [cap] when they are too
   /// long for the rate.
@@ -62,6 +87,7 @@ class SceneClock extends ChangeNotifier {
   final _watch = Stopwatch();
   double _offset = 0;
   Timer? _timer;
+  int _last = 0;
   int? _frame;
   bool _still = false;
   bool _running = false;
@@ -85,6 +111,7 @@ class SceneClock extends ChangeNotifier {
     if (_running) return;
     _running = true;
     _watch.start();
+    _last = 0;
     _arm();
   }
 
@@ -106,12 +133,29 @@ class SceneClock extends ChangeNotifier {
     // A little early: the next screen frame after it is the one wanted.
     if (!_still) _asked = fps;
     final us = _still ? 1000000 : 1000000 ~/ math.min(fps, cap.value) - 5000;
+    final from = _watch.elapsedMicroseconds;
     _timer = Timer(Duration(microseconds: us), () {
-      _frame = SchedulerBinding.instance.scheduleFrameCallback((_) {
-        _frame = null;
-        notifyListeners();
-        if (_running) _arm();
-      });
+      // In a browser drawing may share its one thread with everything else.
+      // Held up this long, leave it a while for taps before the next frame.
+      final held = _watch.elapsedMicroseconds - from - us;
+      if (kIsWeb && held > 20000) {
+        _timer = Timer(Duration(microseconds: math.min(held ~/ 2, 250000)), _next);
+      } else {
+        _next();
+      }
+    });
+  }
+
+  void _next() {
+    _frame = SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _frame = null;
+      if (kIsWeb && !_still) {
+        final now = _watch.elapsedMicroseconds;
+        if (_last > 0) pace(now - _last);
+        _last = now;
+      }
+      notifyListeners();
+      if (_running) _arm();
     });
   }
 

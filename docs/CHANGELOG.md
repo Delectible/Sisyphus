@@ -101,3 +101,12 @@ Requests by number, newest last.
     Duel's opt-out from Android 15's power-saving cap; at 60, 30 or still
     scenes it asks for 60 Hz. A phone that can't paint in time drops to an
     even 60, then 30, and Settings says so.
+12. **0.3.2** The website stayed on its still picture on a laptop (Chrome).
+    Likely cause: before its first frame it had to build three very heavy
+    programs (stone, Sisyphus, hands), slowest of all on Windows, and the
+    sky was worked out afresh for every pixel of every frame. The website
+    now gets those pieces ready drawn (`web/art/`), the sky is drawn 15
+    times a second and kept in between (phones too), big windows draw sky
+    and ground a little coarser, and the browser goes down to 60, 30 or 15
+    by how often frames really come. A start that hasn't drawn in 20 s
+    makes the next one plain (no shader programs) for a week.

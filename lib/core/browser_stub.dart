@@ -7,6 +7,8 @@ Future<bool> askNotify() async => false;
 Future<void> notify(String title, String body) async {}
 
 void sceneDrawn({required bool same}) {}
+Future<Uint8List?> fetchArt(String name) async => null;
+bool get stuckBefore => false;
 void setTitle(String title) {}
 void vibrate(int ms) {}
 void download(Uint8List bytes, String name, String type) {}

@@ -62,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
 
   // Everything the climb needs, made ready while home is on screen.
   void _warm() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) Gpu.warmUp(night: Theme.of(context).brightness == Brightness.dark);
+    if (mounted) unawaited(Gpu.warmUp(night: Theme.of(context).brightness == Brightness.dark));
   });
 
   // The painting moves (clouds, birds, fires) while home is on top.

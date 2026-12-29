@@ -40,6 +40,7 @@ class HomeScene {
   static const u = w * HomeLayout.stoneR / Pose.stoneR;
   static const stoneAt = Offset(w * HomeLayout.stoneX, groundY - u * Pose.stoneR + 1);
 
+  static final _air = Moving();
   static final _back = Still(), _past = Still(), _front = Still();
 
   /// The hill's edge at [x]: level where he stands, rolling elsewhere.
@@ -48,7 +49,8 @@ class HomeScene {
 
   Rect _band(double top, double bottom) => Rect.fromLTRB(view.left, top, view.right, bottom);
 
-  void drawAir(Canvas c) {
+  /// [live]: on screen, frame after frame.
+  void drawAir(Canvas c, {bool live = true}) {
     drawSky(
       c,
       _band(view.top, groundY + 8),
@@ -59,6 +61,8 @@ class HomeScene {
       sunR: w * HomeLayout.sunR,
       unit: w,
       cloud: 0.60,
+      keep: live ? _air : null,
+      scale: scale,
       // Where text sits on the sky: no stars there.
       clear: const [
         Rect.fromLTRB(0, -120, w, 204),

@@ -64,6 +64,8 @@ class RestPainter extends CustomPainter {
     );
   }
 
+  static final _air = Moving();
+
   @override
   void paint(Canvas c, Size size) {
     final t = clock.t;
@@ -83,6 +85,7 @@ class RestPainter extends CustomPainter {
       sunAt: sun,
       sunR: un * 0.048,
       unit: un,
+      keep: _air,
       cloud: 0.55,
       clear: [Rect.fromLTWH(w * 0.12, 0, w * 0.76, h * 0.235)],
     );
@@ -150,7 +153,7 @@ class RestPainter extends CustomPainter {
         ..f(dark ? 1 : 0)
         ..v4(fire.dx, fire.dy, un * 0.42, longRest ? (dark ? 0.55 : 0.30) * (1 + 0.1 * math.sin(t * 8.3)) : 0)
         ..noise();
-      c.drawRect(Rect.fromLTRB(0, horizon, w, h), Paint()..shader = sh);
+      fillArea(c, Rect.fromLTRB(0, horizon, w, h), sh);
     } else {
       c.drawRect(
         Rect.fromLTRB(0, horizon, w, h),

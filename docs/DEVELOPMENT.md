@@ -62,6 +62,13 @@ don't keep (CI does the same), then `flutter pub get`.
   standard plan or Sisyphus. `HomeLayout` has the space it's all drawn in.
   `lib/core/opening.dart` + `web/flutter_bootstrap.js` hand over from
   picture to app; `tool/web/check_first.cjs` takes both for a pixel check.
+- The website never builds the heavy programs (`stone_map`, `figure`,
+  `hand`, `rock`): `sh tool/web/art.sh` draws their pieces into `web/art/`
+  (`Gpu.firstArt`, `laterArt`); run it after changing one of them or a
+  pose. The packed site is close to its 3 MB limit. `Moving` keeps the sky
+  between frames, `fillArea` and `Gpu.share` limit the pixels of a big
+  window, `SceneClock.pace` sets a browser's rate. A new shader with a
+  loop that marches or many noise reads: time its first use in Chrome.
 - `lib/widgets/range.dart`: the Ledger's range (one mountain per finished
   session) and the week frieze.
 - `lib/screens/`: the screens. `AppScope` hands settings / stats /

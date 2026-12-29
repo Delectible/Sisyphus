@@ -60,6 +60,31 @@ Future<void> notify(String title, String body) async {
   } catch (_) {}
 }
 
+@JS('scenePlain')
+external set _scenePlain(bool v);
+
+/// The last start here never got its first scene drawn (within a week).
+bool get stuckBefore {
+  try {
+    final at = int.tryParse(web.window.localStorage.getItem('scene-stuck') ?? '') ?? 0;
+    final yes = DateTime.now().millisecondsSinceEpoch - at < 7 * 86400000;
+    if (yes) _scenePlain = true;
+    return yes;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// A file of web/art/, or null when it can't be had.
+Future<Uint8List?> fetchArt(String name) async {
+  try {
+    final r = await web.window.fetch('art/$name'.toJS).toDart;
+    return r.ok ? (await r.arrayBuffer().toDart).toDart.asUint8List() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Tells web/flutter_bootstrap.js that the app's first scene is on screen.
 void sceneDrawn({required bool same}) {
   web.window.dispatchEvent(web.CustomEvent('scene-drawn', web.CustomEventInit(detail: same.toJS)));

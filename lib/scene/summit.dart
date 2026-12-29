@@ -30,6 +30,8 @@ class SummitPainter extends CustomPainter {
   static final _still = Still();
   static Sky sky({required bool night}) => Sky.at(0.92, night: night);
 
+  static final _air = Moving();
+
   @override
   void paint(Canvas c, Size size) {
     final t = clock.t;
@@ -50,6 +52,7 @@ class SummitPainter extends CustomPainter {
       sunAt: sun,
       sunR: un * (dark ? 0.052 : 0.072),
       unit: un,
+      keep: _air,
       cloud: 0.48,
       clear: [Rect.fromLTWH(w * 0.14, h * 0.05, w * 0.72, h * 0.24)],
     );
@@ -68,7 +71,7 @@ class SummitPainter extends CustomPainter {
         ..colour(mix(s.haze, s.sun, dark ? 0.06 : 0.22))
         ..colour(mix(s.top, s.mid, 0.72))
         ..noise();
-      c.drawRect(Rect.fromLTRB(0, sea, w, h), Paint()..shader = sh);
+      fillArea(c, Rect.fromLTRB(0, sea, w, h), sh);
     } else {
       c.drawRect(
         Rect.fromLTRB(0, sea, w, h),

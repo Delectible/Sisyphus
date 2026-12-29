@@ -122,6 +122,8 @@ class AscentPainter extends CustomPainter {
   static double rainAt(double t, {required bool night}) =>
       night ? smooth((math.sin((t - 75) / 48) - 0.25) * 1.6) : 0;
 
+  static final _air = Moving();
+
   @override
   void paint(Canvas c, Size size) {
     final t = clock.t;
@@ -174,6 +176,7 @@ class AscentPainter extends CustomPainter {
       sunAt: sun,
       sunR: unit * 0.050,
       unit: unit,
+      keep: _air,
       cloud: 0.56 + 0.4 * rain,
       flash: flash * 0.7,
       // The timer's place: no stars through it.
@@ -264,7 +267,7 @@ class AscentPainter extends CustomPainter {
         ..f(t)
         ..f(rain)
         ..noise();
-      c.drawRect(Rect.fromLTRB(full.left, ridgeY - 40, full.right, full.bottom), Paint()..shader = sh);
+      fillArea(c, Rect.fromLTRB(full.left, ridgeY - 40, full.right, full.bottom), sh);
     } else {
       c.drawRect(
         Rect.fromLTRB(full.left, ridgeY, full.right, full.bottom),

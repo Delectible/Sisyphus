@@ -48,6 +48,34 @@ void main() {
     clock.dispose();
   });
 
+  testWidgets('a browser that gets its frames late slows down to what it holds', (tester) async {
+    final clock = SceneClock()..start();
+    void second(int us) {
+      for (var i = 0; i < 30; i++) {
+        SceneClock.pace(us);
+      }
+    }
+
+    second(8300);
+    second(8300);
+    expect(SceneClock.cap.value, 120);
+    second(16700);
+    second(16700);
+    expect(SceneClock.cap.value, 60);
+    second(16700);
+    second(16700);
+    expect(SceneClock.cap.value, 60, reason: 'holds 60');
+    second(33000);
+    second(33000);
+    expect(SceneClock.cap.value, 30);
+    second(250000);
+    second(250000);
+    second(250000);
+    second(250000);
+    expect(SceneClock.cap.value, 15);
+    clock.dispose();
+  });
+
   test('120 is standard; an old 60 becomes 120, an old 30 stays', () async {
     Future<int> rate(Map<String, Object> saved) async {
       SharedPreferences.setMockInitialValues(saved);

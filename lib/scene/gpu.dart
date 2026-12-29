@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 
+import '../core/browser.dart' as browser;
 import '../core/laurels.dart';
 import 'kit.dart';
 import 'props.dart';
@@ -43,22 +44,63 @@ abstract final class Gpu {
     ]);
   }
 
+  /// The browser gets the hardest pieces ready drawn (web/art/, made by
+  /// tool/web/art.dart): some laptops need minutes to build the programs
+  /// that draw them. A key here with no picture yet is on its way.
+  static final _shipped = <String, ui.Image?>{};
+
+  static final firstArt = ['tone', 'slope'];
+  static final laterArt = [
+    for (final s in [-1, 1]) ...['hand$s', 'handshade$s'],
+    for (var i = 0; i < rocks; i++) 'rock$i',
+    for (final m in ['d', 'n']) ...[
+      for (var i = 0; i < Pose.strides; i++) 'fig-push$i--1-$m',
+      'fig-sit-1-$m',
+    ],
+  ];
+
+  /// Fetches ready-drawn pieces (browser only). One that can't be had is
+  /// drawn here after all.
+  static Future<void> fetch(Iterable<String> keys) async {
+    if (!kIsWeb) return;
+    final wanted = [
+      for (final k in keys)
+        if (!_shipped.containsKey(k)) k,
+    ];
+    for (final k in wanted) {
+      _shipped[k] = null;
+    }
+    await Future.wait([
+      for (final k in wanted)
+        () async {
+          try {
+            final codec = await ui.instantiateImageCodec((await browser.fetchArt('$k.webp'))!);
+            _shipped[k] = (await codec.getNextFrame()).image;
+          } catch (_) {
+            _shipped.remove(k);
+          }
+        }(),
+    ]);
+  }
+
   /// A program's shader. Each [slot] is its own, for things drawn several
   /// times in a frame with different numbers.
   static FragmentShader shader(String name, [int slot = 0]) =>
       _shaders.putIfAbsent('$name/$slot', () => _programs[name]!.fragmentShader());
 
   /// Draws [size] once with [paint] and keeps the picture under [key].
-  static ui.Image bake(String key, Size size, void Function(Canvas c, Size s) paint) =>
-      _baked.putIfAbsent(key, () {
-        final rec = PictureRecorder();
-        final s = Size(math.max(1, size.width.roundToDouble()), math.max(1, size.height.roundToDouble()));
-        paint(Canvas(rec), s);
-        final pic = rec.endRecording();
-        final img = pic.toImageSync(s.width.toInt(), s.height.toInt());
-        pic.dispose();
-        return img;
-      });
+  static ui.Image bake(String key, Size size, void Function(Canvas c, Size s) paint) {
+    if (_shipped.containsKey(key)) return _shipped[key] ?? blank;
+    return _baked.putIfAbsent(key, () {
+      final rec = PictureRecorder();
+      final s = Size(math.max(1, size.width.roundToDouble()), math.max(1, size.height.roundToDouble()));
+      paint(Canvas(rec), s);
+      final pic = rec.endRecording();
+      final img = pic.toImageSync(s.width.toInt(), s.height.toInt());
+      pic.dispose();
+      return img;
+    });
+  }
 
   /// Images live on the graphics chip and may be lost while the app is
   /// away: they're drawn again on the way back.
@@ -75,6 +117,14 @@ abstract final class Gpu {
 
   /// The screen's pixels to a point: how finely [Still]s are drawn.
   static double dpr = 2;
+
+  /// How finely an area of [pixels] is drawn (1: every pixel). A laptop's
+  /// window has many times a phone's pixels and often a weaker chip.
+  static double share(Size pixels) {
+    const most = 1.5e6;
+    final n = pixels.width * pixels.height;
+    return kIsWeb && n > most ? math.sqrt(most / n) : 1;
+  }
 
   static ui.Image get noise => bake('noise', const Size(258, 258), (c, s) {
     c.drawRect(Offset.zero & s, Paint()..shader = shader('noise'));
@@ -149,9 +199,10 @@ abstract final class Gpu {
   /// Everything a session will show, asked for ahead, a piece a frame,
   /// while home is on screen: a graphics chip builds each program the first
   /// time it's used, and that would otherwise be a stutter on "Begin".
-  static void warmUp({bool night = false}) {
+  static Future<void> warmUp({bool night = false}) async {
     if (_warmed || !ready || detail < 1) return;
     _warmed = true;
+    await fetch(laterArt);
     final sky = Sky.at(0, night: night), home = Sky.home(night: night);
     const box = Size(8, 8);
     final jobs = <void Function()>[
@@ -197,7 +248,7 @@ abstract final class Gpu {
   static ui.Image figure(Pose pose, {required double lightX, required Sky sky}) {
     final warm = sky.night ? 'n' : 'd';
     return bake(
-      'fig-${pose.name}-${lightX.sign}-$warm',
+      'fig-${pose.name}-${lightX.sign.toInt()}-$warm',
       Size(pose.view.width, pose.view.height) * (300 * detail),
       (c, s) {
         final sh = shader('figure', pose.name.hashCode ^ lightX.sign.toInt());
@@ -260,6 +311,72 @@ class Still {
         ..color = Color.fromRGBO(255, 255, 255, alpha),
     );
   }
+}
+
+/// A big area filled by a program that changes slowly (the sky): kept as an
+/// image and drawn afresh [Moving.rate] times a second, or at once when its
+/// [key] changes. Clouds drift a few points a second, so nothing shows; each
+/// frame in between costs next to nothing.
+class Moving {
+  static const rate = 15;
+  ui.Image? _img;
+  Object? _key;
+  double _t = 0;
+
+  void draw(
+    Canvas c,
+    Rect r,
+    Object key,
+    double t,
+    Shader sh,
+    Offset origin, {
+    double scale = 1,
+    bool now = false,
+  }) {
+    final px = Gpu.dpr * scale * Gpu.share(r.size * (Gpu.dpr * scale));
+    final k = (r.size, key, Gpu.age, px);
+    // (Half a frame of slack: a step of the clock is never quite even.)
+    if (now || _key != k || t < _t || t - _t > 1 / rate - 0.004) {
+      _img?.dispose();
+      _img = _render(r, px, sh, origin);
+      _key = k;
+      _t = t;
+    }
+    _show(c, _img!, r, px);
+  }
+}
+
+ui.Image _render(Rect r, double px, Shader sh, Offset origin) {
+  final rec = PictureRecorder();
+  Canvas(rec)
+    ..scale(px)
+    ..translate(origin.dx - r.left, origin.dy - r.top)
+    ..drawRect(r.shift(-origin), Paint()..shader = sh);
+  final pic = rec.endRecording();
+  final img = pic.toImageSync((r.width * px).ceil(), (r.height * px).ceil());
+  pic.dispose();
+  return img;
+}
+
+void _show(Canvas c, ui.Image img, Rect r, double px) => c.drawImageRect(
+  img,
+  Offset.zero & Size(img.width.toDouble(), img.height.toDouble()),
+  r.topLeft & Size(img.width / px, img.height / px),
+  Paint()..filterQuality = FilterQuality.low,
+);
+
+/// Fills [r] with a program that changes every frame (the ground). In a big
+/// browser window it's drawn a little coarser.
+void fillArea(Canvas c, Rect r, Shader sh) {
+  final share = Gpu.share(r.size * Gpu.dpr);
+  if (share == 1) {
+    c.drawRect(r, Paint()..shader = sh);
+    return;
+  }
+  final px = Gpu.dpr * share;
+  final img = _render(r, px, sh, Offset.zero);
+  _show(c, img, r, px);
+  img.dispose();
 }
 
 /// Fills a shader's numbers in order.

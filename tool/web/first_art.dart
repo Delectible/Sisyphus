@@ -53,8 +53,8 @@ void main() {
 
       void land(HomeScene s, Canvas c) =>
           s.drawLand(c, profile: Plan.standard.profile(HomeLayout.samples), plan: Plan.standard);
-      await layer('sky', HomeLayout.skyBox, 1.7, (s, c) => s.drawAir(c));
-      await layer('sky-wide', HomeLayout.skyWide, 1.25, (s, c) => s.drawAir(c));
+      await layer('sky', HomeLayout.skyBox, 1.7, (s, c) => s.drawAir(c, live: false));
+      await layer('sky-wide', HomeLayout.skyWide, 1.25, (s, c) => s.drawAir(c, live: false));
       await layer('land', HomeLayout.landBox, 2.4, land);
       await layer('land-wide', HomeLayout.landWide, 1.6, land);
       await layer('shadow', HomeLayout.shadowBox, 1, (s, c) => s.drawShadows(c));

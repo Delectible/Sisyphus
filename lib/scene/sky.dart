@@ -208,7 +208,8 @@ class Sky {
 
 /// The sky over [r], whose foot is the horizon, with the sun or moon at
 /// [sunAt] (in the canvas). [unit] is a phone's width in pixels: details
-/// keep their size on a wide screen. No stars inside [clear] (text).
+/// keep their size on a wide screen. No stars inside [clear] (text). [keep]:
+/// where it's kept between frames.
 void drawSky(
   Canvas c,
   Rect r,
@@ -221,6 +222,8 @@ void drawSky(
   double flash = 0,
   List<Rect> clear = const [],
   Rect? art,
+  Moving? keep,
+  double scale = 1,
 }) {
   // [art]: the box the sky is composed in, when [r] shows more or less.
   final own = art ?? r;
@@ -252,6 +255,13 @@ void drawSky(
     ..rect(box(1))
     ..f(unit)
     ..noise();
+  // (Tests, with coarse art, really paint each kept picture: slower there.)
+  if (keep != null && Gpu.detail == 1) {
+    // A shooting star or lightning needs every frame.
+    final falling = s.stars > 0.01 && (t % 17 - 6).clamp(0.0, 1.2) == t % 17 - 6;
+    keep.draw(c, r, (s.night, unit), t, sh, own.topLeft, scale: scale, now: falling || flash > 0.002);
+    return;
+  }
   c
     ..save()
     ..translate(own.left, own.top)
