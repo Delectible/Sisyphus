@@ -68,7 +68,10 @@ don't keep (CI does the same), then `flutter pub get`.
   pose. The packed site is close to its 3 MB limit. `Moving` keeps the sky
   between frames, `fillArea` and `Gpu.share` limit the pixels of a big
   window, `SceneClock.pace` sets a browser's rate. A new shader with a
-  loop that marches or many noise reads: time its first use in Chrome.
+  loop that marches or many noise reads: keep it off the
+  website or time it with d3dcompiler_47.dll under Wine; Chrome on Windows
+  freezes while it builds. `tool/web/check_first.cjs OUT 1440x800 day 1
+  frame` must say "heavy programs: none".
 - `lib/widgets/range.dart`: the Ledger's range (one mountain per finished
   session) and the week frieze.
 - `lib/screens/`: the screens. `AppScope` hands settings / stats /

@@ -2,6 +2,8 @@
 //   flutter build web --release --wasm
 //   NODE_PATH=$(npm root -g) node tool/web/check_first.cjs OUT 412x915 day [scale] [frame]
 // frame: inside another site's full-window frame, as dingodigital.app shows it.
+//        It also names any of the heavy programs the page builds itself: there
+//        must be none (Gpu.firstArt; up to 20 s each in Chrome on Windows).
 // Writes OUT/<size>-<mode>-{page,app}.png; compare them with any tool.
 const http = require('http'), fs = require('fs'), path = require('path'), {chromium} = require('playwright');
 const dir = path.join(__dirname, '../../build/web'), [out, size, mode, scale = '1', framed] = process.argv.slice(2);
@@ -34,6 +36,15 @@ const srv = http.createServer(async (q, r) => {
       const parts = new URL(r.request().url()).pathname.split('/').slice(3), f = path.join(dir, 'canvaskit', ...parts);
       return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill(send(f)) : r.abort();
     });
+    await p.addInitScript(() => {
+      window.heavy = [];
+      const gl = WebGL2RenderingContext.prototype, was = gl.shaderSource;
+      gl.shaderSource = function (s, t) {
+        const m = t.match(/< (34|64|84);/);
+        if (m) window.heavy.push({34: 'stone_map', 64: 'figure', 84: 'hand'}[m[1]]);
+        return was.call(this, s, t);
+      };
+    });
     // Once the scene is drawn, no more frames: it stays the first one.
     await p.addInitScript(() => addEventListener('scene-drawn', e => {
       e.stopImmediatePropagation();
@@ -56,6 +67,7 @@ const srv = http.createServer(async (q, r) => {
       for (const s of document.querySelectorAll('style')) if (s.textContent.startsWith('flutter-view')) s.remove();
     });
     await p.screenshot({path: `${name}-app.png`, timeout: 30000});
+    if (framed) console.log(name.split('/').pop(), 'heavy programs:', (await f.evaluate(() => window.heavy)).join(' ') || 'none');
     console.log(name.split('/').pop(), 'app after', Math.round(d.ms - from), 'ms, same', d.same, '| loaded', [...new Set(asked)].join(' '));
   } catch (e) { console.log(name, 'FAILED', e.message.slice(0, 200)); }
   await b.close(); srv.close();

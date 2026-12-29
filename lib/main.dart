@@ -22,7 +22,7 @@ Future<void> main() async {
   // The scenes' shader programs; a device that's slow with them starts without.
   final art = Future.wait([
     if (!browser.stuckBefore) Gpu.load(),
-    Gpu.fetch(Gpu.firstArt),
+    Gpu.fetchAll(),
   ]).timeout(const Duration(seconds: kIsWeb ? 20 : 4), onTimeout: () => const []);
   final prefs = await SharedPreferences.getInstance();
   await Alerts.instance.init();

@@ -102,8 +102,9 @@ Requests by number, newest last.
     scenes it asks for 60 Hz. A phone that can't paint in time drops to an
     even 60, then 30, and Settings says so.
 12. **0.3.2** The website stayed on its still picture on a laptop (Chrome).
-    Likely cause: before its first frame it had to build three very heavy
-    programs (stone, Sisyphus, hands), slowest of all on Windows, and the
+    Cause, timed in Microsoft's own shader compiler: before its
+    first frame it built the stone's surface (20 s) and Sisyphus (12 s),
+    then the hands (5 s); everything else takes under a second. And the
     sky was worked out afresh for every pixel of every frame. The website
     now gets those pieces ready drawn (`web/art/`), the sky is drawn 15
     times a second and kept in between (phones too), big windows draw sky

@@ -49,12 +49,18 @@ abstract final class Gpu {
   /// that draw them. A key here with no picture yet is on its way.
   static final _shipped = <String, ui.Image?>{};
 
-  static final firstArt = ['tone', 'slope'];
+  /// What the first scene shows (it waits for these), and all the rest.
+  static final firstArt = [
+    'tone',
+    'slope',
+    'fig-push0--1-d',
+    'fig-push0--1-n',
+    for (var i = 0; i < rocks; i++) 'rock$i',
+  ];
   static final laterArt = [
     for (final s in [-1, 1]) ...['hand$s', 'handshade$s'],
-    for (var i = 0; i < rocks; i++) 'rock$i',
     for (final m in ['d', 'n']) ...[
-      for (var i = 0; i < Pose.strides; i++) 'fig-push$i--1-$m',
+      for (var i = 1; i < Pose.strides; i++) 'fig-push$i--1-$m',
       'fig-sit-1-$m',
     ],
   ];
@@ -74,13 +80,26 @@ abstract final class Gpu {
       for (final k in wanted)
         () async {
           try {
-            final codec = await ui.instantiateImageCodec((await browser.fetchArt('$k.webp'))!);
+            final codec = await ui.instantiateImageCodec(
+              (await browser.fetchArt('$k.webp') ?? await browser.fetchArt('$k.webp'))!,
+            );
             _shipped[k] = (await codec.getNextFrame()).image;
           } catch (_) {
             _shipped.remove(k);
           }
         }(),
     ]);
+  }
+
+  static Future<void>? _later;
+
+  /// Everything the browser gets ready drawn: done when the first scene's
+  /// pieces are here. The rest is asked for at once too, so nothing ever
+  /// draws them itself meanwhile (20 s of a frozen browser on Windows).
+  static Future<void> fetchAll() {
+    final first = fetch(firstArt);
+    _later = fetch(laterArt);
+    return first;
   }
 
   /// A program's shader. Each [slot] is its own, for things drawn several
@@ -202,7 +221,7 @@ abstract final class Gpu {
   static Future<void> warmUp({bool night = false}) async {
     if (_warmed || !ready || detail < 1) return;
     _warmed = true;
-    await fetch(laterArt);
+    await _later;
     final sky = Sky.at(0, night: night), home = Sky.home(night: night);
     const box = Size(8, 8);
     final jobs = <void Function()>[
