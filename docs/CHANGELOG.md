@@ -94,3 +94,10 @@ Requests by number, newest last.
     picture lies exactly under it in any window. The app holds still until
     its scene is really on screen, then comes to life and the words and
     buttons fade in. dingodigital.app may read the layers (`readBy`).
+11. **0.3.2** 120 fps as standard, as in Duel and Darkroom. Scenes ran at 60
+    at most; Settings now has 120 (default), 60 and 30, and an old 60
+    becomes 120. Android is asked for the screen's fastest rate the way
+    Darkroom found the Pixel 9 Pro needs (mode, rate and surface), with
+    Duel's opt-out from Android 15's power-saving cap; at 60, 30 or still
+    scenes it asks for 60 Hz. A phone that can't paint in time drops to an
+    even 60, then 30, and Settings says so.

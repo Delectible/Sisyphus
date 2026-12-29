@@ -67,7 +67,7 @@ Same workflow as Darkroom (Delectible/Darkroom).
   found the flat vase style a step down, so don't simplify it. The
   icon is generated (`tool/icon/make_icons.py`).
 - Driving the scenes from a vsync Ticker: `SceneClock` runs at the
-  Settings frame rate (60/30) and stops in the background; keep it that way
+  Settings frame rate (120 by default, 60 or 30) and stops in the background; keep it that way
   (battery).
 
 ## Checks

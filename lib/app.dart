@@ -10,6 +10,7 @@ import 'core/expedition.dart';
 import 'core/laurels.dart';
 import 'core/opening.dart';
 import 'core/scope.dart';
+import 'core/screen_rate.dart';
 import 'core/settings.dart';
 import 'core/stats.dart';
 import 'core/theme.dart';
@@ -45,12 +46,17 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _screenRate();
+    widget.settings.addListener(_screenRate);
     SceneClock.watch();
     Opening.watch();
   }
 
+  void _screenRate() => ScreenRate.ask(fast: widget.settings.fps > 60 && !widget.settings.stillScenes);
+
   @override
   void dispose() {
+    widget.settings.removeListener(_screenRate);
     _relayout?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

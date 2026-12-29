@@ -34,8 +34,10 @@ don't keep (CI does the same), then `flutter pub get`.
   height at any point) and where home puts things (`HomeLayout`). Pure
   Dart, so `tool/web/first_frame.dart` can use it.
 - `lib/scene/`: `CustomPainter`s for the scenes, driven by `SceneClock` (a
-  timer at the Settings frame rate that lands on screen frames; drops to an
-  even 30 on a device that can't keep up, stops when the app is hidden;
+  timer at the Settings frame rate, 120 as standard, that lands on screen
+  frames; drops to an even 60 or 30 (`SceneClock.cap`) on a device that
+  can't keep up, stops when the app is hidden; `MainActivity.kt` and
+  `core/screen_rate.dart` ask Android for the screen's full rate;
   Still scenes redraws once a second). The heavy drawing is in fragment
   programs, `shaders/*.frag`: sky and clouds, mountains, the climb's
   ground, the meadow, the cloud sea, and the raymarched stone, rocks, hands

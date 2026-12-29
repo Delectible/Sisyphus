@@ -6,6 +6,7 @@ import '../core/app_info.dart';
 import '../core/debug.dart';
 import '../core/page_colour.dart';
 import '../core/scope.dart';
+import '../scene/clock.dart';
 import '../core/settings.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
@@ -88,12 +89,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             ListTile(
               title: const Text('Frame rate'),
-              subtitle: const Text('30 fps uses less battery.'),
+              subtitle: ValueListenableBuilder(
+                valueListenable: SceneClock.cap,
+                builder: (context, cap, _) =>
+                    Text(cap < s.fps ? 'Running at $cap here, to stay even.' : 'Lower uses less battery.'),
+              ),
               trailing: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 60, label: Text('60')),
-                  ButtonSegment(value: 30, label: Text('30')),
-                ],
+                segments: [for (final r in Settings.rates) ButtonSegment(value: r, label: Text('$r'))],
                 selected: {s.fps},
                 onSelectionChanged: (v) => s.fps = v.first,
                 showSelectedIcon: false,

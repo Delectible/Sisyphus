@@ -15,7 +15,11 @@ class Settings extends ChangeNotifier {
     _stillScenes = _prefs.getBool('stillScenes') ?? false;
     _debugOpen = _prefs.getBool('debugOpen') ?? false;
     _speed = _prefs.getInt('speed') ?? 1;
-    _fps = _prefs.getInt('fps') == 30 ? 30 : 60;
+    // Until 0.3.2 the choice ('fps') was 60 or 30: 60 was the most there was,
+    // so it becomes 120.
+    _fps = rates.contains(_prefs.getInt('rate'))
+        ? _prefs.getInt('rate')!
+        : (_prefs.getInt('fps') == 30 ? 30 : 120);
     _longRest = _prefs.getBool('longRest') ?? false;
     _longMinutes = _prefs.getInt('longMinutes') ?? 15;
     _longEvery = _prefs.getInt('longEvery') ?? 4;
@@ -30,6 +34,7 @@ class Settings extends ChangeNotifier {
 
   final SharedPreferences _prefs;
 
+  static const rates = [120, 60, 30];
   static const minFocus = 1, maxFocus = 120;
   static const minRest = 1, maxRest = 60;
   static const minClimbs = 1, maxClimbs = 12;
@@ -72,9 +77,9 @@ class Settings extends ChangeNotifier {
   bool get stillScenes => _stillScenes;
   set stillScenes(bool v) => _setBool('stillScenes', _stillScenes = v);
 
-  /// Scene frame rate: 60 (smooth) or 30 (saves battery).
+  /// Scene frame rate: 120 (or all the screen has), 60 or 30 (saves battery).
   int get fps => _fps;
-  set fps(int v) => _setInt('fps', _fps = v == 30 ? 30 : 60);
+  set fps(int v) => _setInt('rate', _fps = rates.contains(v) ? v : 120);
 
   /// A longer rest after every [longEvery] climbs.
   bool get longRest => _longRest;
