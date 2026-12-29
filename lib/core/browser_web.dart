@@ -66,7 +66,7 @@ external set _scenePlain(bool v);
 /// The last start here never got its first scene drawn (within a week).
 bool get stuckBefore {
   try {
-    final at = int.tryParse(web.window.localStorage.getItem('scene-stuck') ?? '') ?? 0;
+    final at = int.tryParse(web.window.localStorage.getItem('scene-stuck-2') ?? '') ?? 0;
     final yes = DateTime.now().millisecondsSinceEpoch - at < 7 * 86400000;
     if (yes) _scenePlain = true;
     return yes;

@@ -17,7 +17,7 @@ let shown = false;
 // next visit starts without the shader programs (plain skies, but it works)
 // for a week. lib/core/browser_web.dart reads it (stuckBefore).
 const stuck = setTimeout(() => {
-  try { localStorage.setItem('scene-stuck', Date.now()); } catch { /* private window */ }
+  try { localStorage.setItem('scene-stuck-2', Date.now()); } catch { /* private window */ }
 }, 20000);
 const show = (ms) => {
   if (shown) return;
@@ -29,7 +29,7 @@ const show = (ms) => {
 };
 window.addEventListener('scene-drawn', () => {
   clearTimeout(stuck);
-  try { if (!window.scenePlain) localStorage.removeItem('scene-stuck'); } catch { /* private window */ }
+  try { if (!window.scenePlain) localStorage.removeItem('scene-stuck-2'); } catch { /* private window */ }
 }, {once: true});
 window.addEventListener('scene-drawn', (e) => requestAnimationFrame(() => show(e.detail ? 120 : 500)), {once: true});
 // Whatever happens, the app is never kept hidden.
