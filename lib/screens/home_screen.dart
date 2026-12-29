@@ -213,7 +213,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
             animation: _go,
             builder: (context, child) {
               final g = Curves.easeInCubic.transform(_go.value);
-              final dawn = Sky.at(0, night: night).top;
               return Stack(
                 fit: StackFit.expand,
                 children: [
@@ -225,8 +224,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                     child: child,
                   ),
                   if (g > 0)
+                    // The climb's veil takes over from here: the same colour,
+                    // and as wide as the window.
                     IgnorePointer(
-                      child: ColoredBox(color: dawn.withValues(alpha: smooth((g - 0.35) / 0.65))),
+                      child: FullBleed(
+                        builder: (context, _) =>
+                            ColoredBox(color: homeVeil(context).withValues(alpha: smooth((g - 0.35) / 0.65))),
+                      ),
                     ),
                 ],
               );

@@ -111,3 +111,9 @@ Requests by number, newest last.
     and ground a little coarser, and the browser goes down to 60, 30 or 15
     by how often frames really come. A start that hasn't drawn in 20 s
     makes the next one plain (no shader programs) for a week.
+13. **0.3.2** Website: a flash between the opening picture and the app, and
+    a phone-shaped box in the zoom to a climb. The app is now drawn under
+    the picture, which fades once frames come evenly, and only then does
+    the scene start to move (not seen here, so to be confirmed on his
+    laptop). The zoom's sheet of colour is as wide as the window, and the
+    colour of the climb's veil (phones too: it was blue, then peach).

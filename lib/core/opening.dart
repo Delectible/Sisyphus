@@ -31,8 +31,14 @@ abstract final class Opening {
 
   static void _drawn(List<FrameTiming> _) {
     SchedulerBinding.instance.removeTimingsCallback(_drawn);
+    // The scene keeps still (and keeps being shown) under the picture until
+    // the page has faded that out.
+    browser.sceneDrawn(same: same, over: _over);
+    Timer(const Duration(seconds: 3), _over);
+  }
+
+  static void _over() {
     _nudge?.cancel();
-    browser.sceneDrawn(same: same);
     done.value = true;
   }
 }

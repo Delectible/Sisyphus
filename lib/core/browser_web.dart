@@ -85,8 +85,14 @@ Future<Uint8List?> fetchArt(String name) async {
   }
 }
 
-/// Tells web/flutter_bootstrap.js that the app's first scene is on screen.
-void sceneDrawn({required bool same}) {
+/// Tells web/flutter_bootstrap.js that the app's first scene is drawn;
+/// [over] when the page's picture has gone from on top of it.
+void sceneDrawn({required bool same, required void Function() over}) {
+  web.window.addEventListener(
+    'opening-over',
+    ((web.Event _) => over()).toJS,
+    web.AddEventListenerOptions(once: true),
+  );
   web.window.dispatchEvent(web.CustomEvent('scene-drawn', web.CustomEventInit(detail: same.toJS)));
 }
 
