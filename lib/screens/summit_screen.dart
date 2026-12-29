@@ -73,7 +73,8 @@ class _SummitScreenState extends State<SummitScreen> {
       }
       if (widget.record == null) {
         _earned = newlyEarned(scope.stats, scope.expedition.laurelsAtStart);
-        scope.expedition.close();
+        // (Others are listening: not while they're being built.)
+        WidgetsBinding.instance.addPostFrameCallback((_) => scope.expedition.close());
       }
       _sound = scope.settings.sound;
       if (_sound) unawaited(Ambience.instance.play(true));

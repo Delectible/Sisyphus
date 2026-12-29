@@ -117,3 +117,11 @@ Requests by number, newest last.
     the scene start to move (not seen here, so to be confirmed on his
     laptop). The zoom's sheet of colour is as wide as the window, and the
     colour of the climb's veil (phones too: it was blue, then peach).
+14. **0.3.2** Website: the flash on the way in from dingodigital.app, found:
+    its launch ends on our mountain, then our page asked the server about
+    each picture again and showed bare sky for a tenth of a second. The
+    pictures in `web/first/` may now be reused for an hour (so a new one
+    can take that long to show). The page also opens on home when a climb
+    is under way, with its clock and "Back to the mountain", instead of
+    jumping into it. A climb that ends while the app is closed goes on to
+    its summit (phones too), and the climb no longer blanks as it closes.

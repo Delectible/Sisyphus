@@ -49,6 +49,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
   final _rnd = math.Random();
   Session? _planFor;
   Plan _plan = Plan.standard;
+  Widget? _last;
 
   @override
   void initState() {
@@ -70,6 +71,8 @@ class _ClimbScreenState extends State<ClimbScreen> {
       _exp = exp;
       _seenEvent = exp.eventCount;
       exp.addListener(_onEvent);
+      // It ended while the app was closed.
+      if (exp.session?.finished ?? false) _toSummit();
     }
     final settings = AppScope.of(context).settings;
     clock
@@ -224,7 +227,8 @@ class _ClimbScreenState extends State<ClimbScreen> {
       listenable: Listenable.merge([_exp, settings]),
       builder: (context, _) {
         final s = _exp.session;
-        if (s == null) return Scaffold(backgroundColor: p.background);
+        // The session is over: what was here stays while the next screen comes.
+        if (s == null) return _last ?? Scaffold(backgroundColor: p.background);
         final now = _exp.now();
         final resting = s.phase == Phase.rest;
         final skin = skinById(settings.skin);
@@ -249,7 +253,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
         _sync(settings, resting, dark);
         ascent.progress = resting ? 0 : s.progress(now);
         ascent.paused = s.paused || s.waiting;
-        return PopScope(
+        return _last = PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) _exit();

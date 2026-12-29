@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/expedition.dart';
 import '../core/format.dart';
 import '../core/laurels.dart';
 import '../core/opening.dart';
@@ -12,6 +13,7 @@ import '../core/window.dart';
 import '../core/page_change.dart';
 import '../core/plan.dart';
 import '../core/scope.dart';
+import '../core/session.dart';
 import '../core/settings.dart';
 import '../core/stats.dart';
 import '../core/theme.dart';
@@ -25,12 +27,16 @@ import 'climb_screen.dart';
 import 'laurels_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
+import 'summit_screen.dart';
 
 /// Home is one painting: sky, sun, and the mountain of the next session,
 /// its outline the plan itself (a slope per climb, a ledge per rest, the
 /// summit where it ends). Sisyphus waits at its foot.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.resume = false});
+
+  /// A session is under way: home leads back to it instead of a new one.
+  final bool resume;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -45,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   // Begin: the view closes in on Sisyphus, then the climb takes over.
   late final _go = AnimationController(vsync: this, duration: const Duration(milliseconds: 760));
   bool _going = false;
+  late bool _resume = widget.resume;
 
   // In the browser the scene first lies still over the page's own picture
   // of it; then your mountains, the words and the buttons join it.
@@ -172,11 +179,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     final scope = AppScope.of(context);
     unawaited(HapticFeedback.mediumImpact());
     _going = true;
-    scope.expedition.begin();
+    if (!_resume) scope.expedition.begin();
     await _go.forward(from: 0);
     if (!mounted) return;
-    await Navigator.of(context).push(veilRoute(const ClimbScreen(), homeVeil(context)));
+    // (It may have reached the summit while home was open.)
+    final over = scope.expedition.session?.finished ?? false;
+    await Navigator.of(
+      context,
+    ).push(veilRoute(over ? const SummitScreen() : const ClimbScreen(), homeVeil(context)));
     _going = false;
+    if (!mounted) return;
+    setState(() => _resume = false);
     _go.value = 0;
   }
 
@@ -299,6 +312,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                   ground: groundCol,
                   night: night,
                   onBegin: _begin,
+                  under: _resume ? scope.expedition : null,
                   onStats: () => _push(const StatsScreen()),
                 );
                 final painting = Stack(
@@ -372,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                           ),
                         ],
                       ),
-                      summitLabel,
+                      if (!_resume) summitLabel,
                     ],
                   );
                 }
@@ -380,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                   fit: StackFit.expand,
                   children: [
                     painting,
-                    summitLabel,
+                    if (!_resume) summitLabel,
                     FadeTransition(
                       opacity: _arrive,
                       child: SafeArea(
@@ -472,8 +486,11 @@ class _Foot extends StatelessWidget {
     required this.night,
     required this.onBegin,
     required this.onStats,
+    this.under,
   });
 
+  /// The session under way that Begin leads back to, if any.
+  final Expedition? under;
   final Settings settings;
   final Stats stats;
   final Plan plan;
@@ -501,52 +518,56 @@ class _Foot extends StatelessWidget {
               SizedBox(height: tight ? 4 : 8),
               KeyBand(color: ink.withValues(alpha: 0.6), height: 14, unit: 2.6),
               SizedBox(height: tight ? 2 : 6),
-              Row(
-                children: [
-                  for (final (name, f, r) in presets)
-                    Expanded(
-                      child: _Preset(
-                        name: name,
-                        sub: '$f / $r',
-                        on: s.focus == f && s.rest == r,
-                        ink: ink,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          s.preset(f, r);
-                        },
-                      ),
-                    ),
-                ],
-              ),
-              Semantics(
-                button: true,
-                label: 'Change the plan: $line',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => showPlanSheet(context),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            line,
-                            overflow: TextOverflow.ellipsis,
-                            style: Type.text(ink, size: 14.5, weight: FontWeight.w500),
-                          ),
+              if (under case final under?)
+                _UnderWay(under, ink: ink)
+              else ...[
+                Row(
+                  children: [
+                    for (final (name, f, r) in presets)
+                      Expanded(
+                        child: _Preset(
+                          name: name,
+                          sub: '$f / $r',
+                          on: s.focus == f && s.rest == r,
+                          ink: ink,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            s.preset(f, r);
+                          },
                         ),
-                        const SizedBox(width: 6),
-                        Icon(Icons.expand_more, size: 18, color: ink.withValues(alpha: 0.7)),
-                      ],
+                      ),
+                  ],
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Change the plan: $line',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => showPlanSheet(context),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              line,
+                              overflow: TextOverflow.ellipsis,
+                              style: Type.text(ink, size: 14.5, weight: FontWeight.w500),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(Icons.expand_more, size: 18, color: ink.withValues(alpha: 0.7)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
               const Spacer(),
               SizedBox(
                 width: double.infinity,
-                child: _BeginButton(night: night, onTap: onBegin),
+                child: _BeginButton(night: night, back: under != null, onTap: onBegin),
               ),
               SizedBox(height: tight ? 4 : 10),
               if (stats.sessions > 0)
@@ -616,9 +637,51 @@ class _Preset extends StatelessWidget {
   }
 }
 
+/// Where the session under way has got to.
+class _UnderWay extends StatelessWidget {
+  const _UnderWay(this.expedition, {required this.ink});
+  final Expedition expedition;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: expedition,
+    builder: (context, _) {
+      final s = expedition.session;
+      if (s == null) return const SizedBox.shrink();
+      final what = s.finished
+          ? 'The summit is reached'
+          : '${s.phase == Phase.rest ? 'Rest after climb' : 'Climb'} ${s.climb} of ${s.climbs}';
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          children: [
+            Text(
+              s.finished
+                  ? 'DONE'
+                  : s.paused
+                  ? 'PAUSED'
+                  : s.waiting
+                  ? 'WAITING'
+                  : 'UNDER WAY',
+              style: Type.label(ink, size: 11.5),
+            ),
+            if (!s.finished)
+              Text(
+                clock(s.remaining(expedition.now())),
+                style: Type.number(ink, size: 34, weight: FontWeight.w600),
+              ),
+            Text(what, style: Type.text(ink.withValues(alpha: 0.9), size: 14.5)),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class _BeginButton extends StatelessWidget {
-  const _BeginButton({required this.night, required this.onTap});
-  final bool night;
+  const _BeginButton({required this.night, required this.back, required this.onTap});
+  final bool night, back;
   final VoidCallback onTap;
 
   @override
@@ -638,7 +701,10 @@ class _BeginButton extends StatelessWidget {
             children: [
               const Icon(Icons.landscape_outlined, size: 18, color: fg),
               const SizedBox(width: 10),
-              Text('BEGIN THE ASCENT', style: Type.label(fg, size: 14, weight: FontWeight.w700)),
+              Text(
+                back ? 'BACK TO THE MOUNTAIN' : 'BEGIN THE ASCENT',
+                style: Type.label(fg, size: 14, weight: FontWeight.w700),
+              ),
             ],
           ),
         ),

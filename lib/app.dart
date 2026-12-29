@@ -39,8 +39,13 @@ class SisyphusApp extends StatefulWidget {
 }
 
 class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
-  // A session left running opens straight onto the mountain.
-  late final Widget _home = widget.expedition.session != null ? const ClimbScreen() : const HomeScreen();
+  // A session left running opens straight onto the mountain. The website
+  // opens on home (it's what its opening picture shows), with the way back.
+  late final Widget _home = widget.expedition.session == null
+      ? const HomeScreen()
+      : kIsWeb
+      ? const HomeScreen(resume: true)
+      : const ClimbScreen();
 
   @override
   void initState() {

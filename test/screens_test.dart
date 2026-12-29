@@ -6,8 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sisyphus/app.dart';
 import 'package:sisyphus/core/expedition.dart';
 import 'package:sisyphus/core/laurels.dart';
+import 'package:sisyphus/core/scope.dart';
 import 'package:sisyphus/core/settings.dart';
 import 'package:sisyphus/core/stats.dart';
+import 'package:sisyphus/core/theme.dart';
+import 'package:sisyphus/screens/climb_screen.dart';
+import 'package:sisyphus/screens/home_screen.dart';
 import 'package:sisyphus/screens/laurels_screen.dart';
 import 'package:sisyphus/screens/settings_screen.dart';
 import 'package:sisyphus/screens/stats_screen.dart';
@@ -201,4 +205,53 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     });
   }
+
+  // The website opens on home even with a session under way.
+  for (final over in [false, true]) {
+    testWidgets('home leads back to a session ${over ? 'that ended' : 'under way'}', (tester) async {
+      setPhone(tester);
+      final (settings, stats, exp, laurels) = await _app(tester, dark: false);
+      exp.begin();
+      final begun = exp.session;
+      await tester.pumpWidget(
+        AppScope(
+          settings: settings,
+          stats: stats,
+          expedition: exp,
+          laurels: laurels,
+          child: MaterialApp(theme: buildTheme(Palette.light), home: const HomeScreen(resume: true)),
+        ),
+      );
+      await _settle(tester, 300);
+      expect(find.text('UNDER WAY'), findsOneWidget);
+      expect(find.text('Climb 1 of 4'), findsOneWidget);
+      if (over) {
+        while (!exp.session!.finished) {
+          exp.skip();
+        }
+        await tester.pump();
+        expect(find.text('The summit is reached'), findsOneWidget);
+      }
+      await shot(tester, over ? '9_home_over' : '9_home_back');
+      await tester.tap(find.text('BACK TO THE MOUNTAIN'));
+      await _settle(tester, 2600);
+      if (!over) expect(exp.session, same(begun), reason: 'the same session, not a new one');
+      expect(find.byType(over ? SummitScreen : ClimbScreen), findsOneWidget);
+      exp.abandon();
+      await _done(tester);
+    });
+  }
+
+  testWidgets('a session that ended while the app was closed goes on to its summit', (tester) async {
+    setPhone(tester);
+    final (settings, stats, exp, laurels) = await _app(tester, dark: false);
+    exp.begin();
+    while (!exp.session!.finished) {
+      exp.skip();
+    }
+    await tester.pumpWidget(SisyphusApp(settings: settings, stats: stats, expedition: exp, laurels: laurels));
+    await _settle(tester, 2600);
+    expect(find.byType(SummitScreen), findsOneWidget);
+    await _done(tester);
+  });
 }
