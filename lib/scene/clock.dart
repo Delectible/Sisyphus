@@ -14,6 +14,12 @@ class SceneClock extends ChangeNotifier {
 
   int _fps;
 
+  /// Measuring builds (tool/web/load.cjs, --dart-define=BENCH=true): time
+  /// goes on by one step a frame, however long the frame took, so a slow
+  /// machine shows what a second costs at the full rate.
+  static const bench = bool.fromEnvironment('BENCH');
+  double _bench = 0;
+
   /// Frames per second while moving. Still mode redraws once a second.
   int get fps => _fps;
   set fps(int v) {
@@ -49,7 +55,7 @@ class SceneClock extends ChangeNotifier {
   @visibleForTesting
   static void pace(int us) {
     // (Away in another tab, or a page opening: says nothing.)
-    if (us > 1500000 || cap.value == 15) return;
+    if (us > 1500000 || cap.value == 15 || bench || _behind) return;
     _steps.add(us);
     if (_steps.length < 30 && _steps.fold(0, (a, b) => a + b) < 2000000) return;
     _steps.sort();
@@ -92,7 +98,7 @@ class SceneClock extends ChangeNotifier {
   bool _still = false;
   bool _running = false;
 
-  double get t => _offset + _watch.elapsedMicroseconds / 1e6;
+  double get t => bench ? _bench : _offset + _watch.elapsedMicroseconds / 1e6;
 
   /// Tests and previews: a fixed time.
   set t(double v) {
@@ -110,6 +116,7 @@ class SceneClock extends ChangeNotifier {
   void start() {
     if (_running) return;
     _running = true;
+    _all.add(this);
     _watch.start();
     _last = 0;
     _arm();
@@ -117,6 +124,7 @@ class SceneClock extends ChangeNotifier {
 
   void stop() {
     _running = false;
+    _all.remove(this);
     _watch.stop();
     _drop();
   }
@@ -128,17 +136,67 @@ class SceneClock extends ChangeNotifier {
     _frame = null;
   }
 
+  /// Little moves here (home, the valley, a pause): half the rate will do
+  /// in a browser, where every frame draws the whole window.
+  bool _calm = false;
+  set calm(bool v) {
+    if (v == _calm) return;
+    _calm = v;
+    if (_running) _arm();
+  }
+
+  /// A browser's scenes ease off when nobody is at them: half the rate once
+  /// the page hasn't been touched for a minute, 20 with another window in
+  /// front. (A pointer moving over the page counts as being at it.)
+  static final _all = <SceneClock>{};
+  static bool _behind = false, _left = false;
+  static Timer? _leave;
+
+  static void behind(bool v) {
+    if (!kIsWeb || v == _behind) return;
+    _behind = v;
+    _again();
+    if (!v) touched();
+  }
+
+  static void touched() {
+    if (!kIsWeb) return;
+    _leave?.cancel();
+    _leave = Timer(const Duration(minutes: 1), () {
+      _left = true;
+      _again();
+    });
+    if (!_left && !_behind) return;
+    _left = _behind = false;
+    _again();
+  }
+
+  static void _again() {
+    for (final c in _all) {
+      c
+        .._last = 0
+        .._arm();
+    }
+  }
+
+  int get _rate {
+    final r = math.min(fps, cap.value);
+    if (!kIsWeb) return r;
+    if (_behind) return math.min(r, 20);
+    return _calm || _left ? math.max(math.min(r, 30), r ~/ 2) : r;
+  }
+
   void _arm() {
     _drop();
     // A little early: the next screen frame after it is the one wanted.
-    if (!_still) _asked = fps;
-    final us = _still ? 1000000 : 1000000 ~/ math.min(fps, cap.value) - 5000;
+    if (!_still) _asked = _rate;
+    final us = _still ? 1000000 : 1000000 ~/ _rate - 5000;
     final from = _watch.elapsedMicroseconds;
     _timer = Timer(Duration(microseconds: us), () {
       // In a browser drawing may share its one thread with everything else.
       // Held up this long, leave it a while for taps before the next frame.
       final held = _watch.elapsedMicroseconds - from - us;
-      if (kIsWeb && held > 20000) {
+      if (kIsWeb && held > 20000 && !bench) {
         _timer = Timer(Duration(microseconds: math.min(held ~/ 2, 250000)), _next);
       } else {
         _next();
@@ -149,6 +207,7 @@ class SceneClock extends ChangeNotifier {
   void _next() {
     _frame = SchedulerBinding.instance.scheduleFrameCallback((_) {
       _frame = null;
+      if (bench) _bench += 1 / _rate;
       if (kIsWeb && !_still) {
         final now = _watch.elapsedMicroseconds;
         if (_last > 0) pace(now - _last);

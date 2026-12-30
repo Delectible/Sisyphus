@@ -64,7 +64,7 @@ class RestPainter extends CustomPainter {
     );
   }
 
-  static final _air = Moving();
+  static final _air = Moving(), _field = Moving(0.02), _near = Moving(0.045);
 
   @override
   void paint(Canvas c, Size size) {
@@ -87,14 +87,16 @@ class RestPainter extends CustomPainter {
       unit: un,
       keep: _air,
       cloud: 0.55,
-      clear: [Rect.fromLTWH(w * 0.12, 0, w * 0.76, h * 0.235)],
+      clear: [timerSky(size)],
     );
 
     final pl = plan ?? Plan.standard;
+    // (A peak in a wide window too, not a long low hill.)
+    final across = math.min(w * 0.96, h * 0.277 * 2.9);
     final site = Site(
-      footX: w * 0.02,
+      footX: w * 0.58 - across * 0.583,
       summitX: w * 0.58,
-      backX: w * 0.98,
+      backX: w * 0.58 + across * 0.417,
       baseY: horizon + h * 0.012,
       peakY: h * 0.255,
     );
@@ -136,130 +138,137 @@ class RestPainter extends CustomPainter {
     final k = un * 0.262;
     final fire = seat + Offset(k * 1.42, k * 0.10);
 
-    // The meadow and the stream.
-    if (Gpu.ready) {
-      final sh = Gpu.shader('meadow');
-      Uniforms(sh)
-        ..size(size)
-        ..f(horizon)
-        ..f(t)
-        ..colour(const Color(0xFFA9AE68))
-        ..colour(const Color(0xFF6C8440))
-        ..light(sky.sunLight)
-        ..light(sky.airLight)
-        ..colour(mix(sky.mid, sky.top, 0.35))
-        ..colour(sky.haze)
-        ..f(sun.dx / w)
-        ..f(dark ? 1 : 0)
-        ..v4(fire.dx, fire.dy, un * 0.42, longRest ? (dark ? 0.55 : 0.30) * (1 + 0.1 * math.sin(t * 8.3)) : 0)
-        ..noise();
-      fillArea(c, Rect.fromLTRB(0, horizon, w, h), sh);
-    } else {
-      c.drawRect(
-        Rect.fromLTRB(0, horizon, w, h),
-        Paint()
-          ..shader = Gradient.linear(Offset(0, horizon), Offset(0, h), [
-            litBy(sky, const Color(0xFFA9AE68)),
-            litBy(sky, const Color(0xFF4A5C2C)),
-          ]),
-      );
-    }
-    drawMist(
-      c,
-      Rect.fromLTRB(0, horizon - h * 0.02, w, horizon + h * 0.03),
-      t,
-      sky.haze,
-      alpha: dark ? 0.35 : 0.40,
-    );
-
-    // Reeds along the banks.
     final gDark = litBy(sky, const Color(0xFF3F5226)), gLit = litBy(sky, const Color(0xFF9CA956));
-    for (var i = 0; i < 18; i++) {
-      final u = 0.18 + 0.8 * i / 18;
-      final (m, half) = stream(u, size);
-      final side = i.isEven ? -1.0 : 1.0;
-      drawTuft(
-        c,
-        m + Offset(side * (half * 1.12 + 2 + 5 * u), 2),
-        un * (0.018 + 0.045 * u) * (0.8 + 0.5 * hash(i)),
-        t,
-        i * 5,
-        gDark,
-        gLit,
-        blades: 5,
-      );
-    }
-
-    // Sheep grazing, drifting slowly across the far meadow.
-    for (var i = 0; i < 4; i++) {
-      final x = w * (0.30 + 0.095 * i + (i == 3 ? 0.17 : 0)) + math.sin(t * 0.05 + i * 2) * w * 0.02;
-      final y = horizon + h * (0.040 + 0.018 * (i % 3));
-      _sheep(
-        c,
-        Offset(x, y),
-        un * (0.017 + 0.003 * (i % 3)),
-        t + i * 3.7,
-        sky,
-        left: math.cos(t * 0.05 + i * 2) < 0,
-      );
-    }
-
-    // The olive tree, its crown moving in the wind.
-    final tree = Offset(w * 0.86, h * 0.725);
-    drawShadow(c, tree + Offset(-un * 0.06, 0), un * 0.42, un * 0.075, 0.42);
-    c
-      ..save()
-      ..translate(tree.dx, tree.dy)
-      ..skew(math.sin(t * 0.8) * 0.012 + math.sin(t * 1.9) * 0.005, 0);
-    Props.draw(c, Props.olive, Offset(0, un * 0.012), un * 0.40, sky, flip: true);
-    c.restore();
-    for (var i = 0; i < 5; i++) {
-      drawTuft(
-        c,
-        tree + Offset(un * (-0.07 + 0.033 * i), un * (0.012 + 0.006 * (i % 2))),
-        un * 0.045,
-        t,
-        i * 9 + 500,
-        gDark,
-        gLit,
-      );
-    }
-    // A leaf or two let go.
-    for (var i = 0; i < 3; i++) {
-      final life = (t * 0.07 + i / 3) % 1.0;
-      final p =
-          tree +
-          Offset(-un * (0.05 + 0.30 * life) + math.sin(t * 1.6 + i) * un * 0.02, -un * 0.26 * (1 - life));
-      c
-        ..save()
-        ..translate(p.dx, p.dy)
-        ..rotate(t * 1.8 + i);
-      c.drawOval(
-        Rect.fromCenter(center: Offset.zero, width: un * 0.013, height: un * 0.005),
-        fill(fade(gLit, math.min(1, (1 - life) * 5))),
-      );
-      c.restore();
-    }
-
-    // The broken column with the owl.
     final owl = owlRect(size);
     final perch = Offset(owl.center.dx, owl.bottom);
-    final colBase = h * 0.765;
-    final colH = (colBase - perch.dy) / 0.915;
-    drawShadow(c, Offset(perch.dx - colH * 0.12, colBase), colH * 0.85, colH * 0.12, 0.45);
-    Props.draw(c, Props.column, Offset(perch.dx, colBase), colH, sky, flip: true);
-    Gpu.sprite(
-      c,
-      Gpu.ready ? Gpu.rock(2) : Gpu.blank,
-      Rect.fromCenter(
-        center: Offset(perch.dx + colH * 0.34, colBase),
-        width: colH * 0.26,
-        height: colH * 0.24,
-      ),
-      tint: sky.tint,
-    );
-    drawTuft(c, Offset(perch.dx - colH * 0.20, colBase + 5), un * 0.055, t, 71, gDark, gLit, blades: 9);
-    drawTuft(c, Offset(perch.dx + colH * 0.17, colBase + 8), un * 0.050, t, 83, gDark, gLit, blades: 9);
+    _field.layer(c, Rect.fromLTRB(0, horizon - h * 0.03, w, h), (sky, longRest), t, (c) {
+      // The meadow and the stream.
+      if (Gpu.ready) {
+        final sh = Gpu.shader('meadow');
+        Uniforms(sh)
+          ..size(size)
+          ..f(horizon)
+          ..f(t)
+          ..colour(const Color(0xFFA9AE68))
+          ..colour(const Color(0xFF6C8440))
+          ..light(sky.sunLight)
+          ..light(sky.airLight)
+          ..colour(mix(sky.mid, sky.top, 0.35))
+          ..colour(sky.haze)
+          ..f(sun.dx / w)
+          ..f(dark ? 1 : 0)
+          ..v4(
+            fire.dx,
+            fire.dy,
+            un * 0.42,
+            longRest ? (dark ? 0.55 : 0.30) * (1 + 0.1 * math.sin(t * 8.3)) : 0,
+          )
+          ..noise();
+        fillArea(c, Rect.fromLTRB(0, horizon, w, h), sh);
+      } else {
+        c.drawRect(
+          Rect.fromLTRB(0, horizon, w, h),
+          Paint()
+            ..shader = Gradient.linear(Offset(0, horizon), Offset(0, h), [
+              litBy(sky, const Color(0xFFA9AE68)),
+              litBy(sky, const Color(0xFF4A5C2C)),
+            ]),
+        );
+      }
+      drawMist(
+        c,
+        Rect.fromLTRB(0, horizon - h * 0.02, w, horizon + h * 0.03),
+        t,
+        sky.haze,
+        alpha: dark ? 0.35 : 0.40,
+      );
+
+      // Reeds along the banks.
+      for (var i = 0; i < 18; i++) {
+        final u = 0.18 + 0.8 * i / 18;
+        final (m, half) = stream(u, size);
+        final side = i.isEven ? -1.0 : 1.0;
+        drawTuft(
+          c,
+          m + Offset(side * (half * 1.12 + 2 + 5 * u), 2),
+          un * (0.018 + 0.045 * u) * (0.8 + 0.5 * hash(i)),
+          t,
+          i * 5,
+          gDark,
+          gLit,
+          blades: 5,
+        );
+      }
+
+      // Sheep grazing, drifting slowly across the far meadow.
+      for (var i = 0; i < 4; i++) {
+        final x = w * (0.30 + 0.095 * i + (i == 3 ? 0.17 : 0)) + math.sin(t * 0.05 + i * 2) * w * 0.02;
+        final y = horizon + h * (0.040 + 0.018 * (i % 3));
+        _sheep(
+          c,
+          Offset(x, y),
+          un * (0.017 + 0.003 * (i % 3)),
+          t + i * 3.7,
+          sky,
+          left: math.cos(t * 0.05 + i * 2) < 0,
+        );
+      }
+
+      // The olive tree, its crown moving in the wind.
+      final tree = Offset(w * 0.86, h * 0.725);
+      drawShadow(c, tree + Offset(-un * 0.06, 0), un * 0.42, un * 0.075, 0.42);
+      c
+        ..save()
+        ..translate(tree.dx, tree.dy)
+        ..skew(math.sin(t * 0.8) * 0.012 + math.sin(t * 1.9) * 0.005, 0);
+      Props.draw(c, Props.olive, Offset(0, un * 0.012), un * 0.40, sky, flip: true);
+      c.restore();
+      for (var i = 0; i < 5; i++) {
+        drawTuft(
+          c,
+          tree + Offset(un * (-0.07 + 0.033 * i), un * (0.012 + 0.006 * (i % 2))),
+          un * 0.045,
+          t,
+          i * 9 + 500,
+          gDark,
+          gLit,
+        );
+      }
+      // A leaf or two let go.
+      for (var i = 0; i < 3; i++) {
+        final life = (t * 0.07 + i / 3) % 1.0;
+        final p =
+            tree +
+            Offset(-un * (0.05 + 0.30 * life) + math.sin(t * 1.6 + i) * un * 0.02, -un * 0.26 * (1 - life));
+        c
+          ..save()
+          ..translate(p.dx, p.dy)
+          ..rotate(t * 1.8 + i);
+        c.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: un * 0.013, height: un * 0.005),
+          fill(fade(gLit, math.min(1, (1 - life) * 5))),
+        );
+        c.restore();
+      }
+
+      // The broken column with the owl.
+      final colBase = h * 0.765;
+      final colH = (colBase - perch.dy) / 0.915;
+      drawShadow(c, Offset(perch.dx - colH * 0.12, colBase), colH * 0.85, colH * 0.12, 0.45);
+      Props.draw(c, Props.column, Offset(perch.dx, colBase), colH, sky, flip: true);
+      Gpu.sprite(
+        c,
+        Gpu.ready ? Gpu.rock(2) : Gpu.blank,
+        Rect.fromCenter(
+          center: Offset(perch.dx + colH * 0.34, colBase),
+          width: colH * 0.26,
+          height: colH * 0.24,
+        ),
+        tint: sky.tint,
+      );
+      drawTuft(c, Offset(perch.dx - colH * 0.20, colBase + 5), un * 0.055, t, 71, gDark, gLit, blades: 9);
+      drawTuft(c, Offset(perch.dx + colH * 0.17, colBase + 8), un * 0.050, t, 83, gDark, gLit, blades: 9);
+    });
     _owl(c, perch, owl.width, t, sky);
 
     // Sisyphus, sitting back against his stone.
@@ -312,28 +321,35 @@ class RestPainter extends CustomPainter {
       );
     }
 
-    // The foreground: tall grass and poppies against the light.
-    for (var i = 0; i < 30; i++) {
-      final x = w * (i + 0.8 * hash(i * 13)) / 30;
-      final s = h * (0.045 + 0.055 * hash(i * 19));
-      final at = Offset(x, h + 6);
-      drawTuft(
-        c,
-        at,
-        s,
-        t,
-        i * 11,
-        mix(gDark, const Color(0xFF0C1008), 0.45),
-        mix(gLit, gDark, 0.35 + 0.4 * hash(i)),
-      );
-      if (hash(i * 29) > 0.62) {
-        final sway = math.sin(t * 1.4 + x * 0.018) * 0.10;
-        final f = at + Offset(s * (sway + 0.1), -s * 1.22);
-        c.drawLine(at, f, stroke(gDark, 1.2));
-        final red = hash(i * 31) > 0.35;
-        _poppy(c, f, 4.6 + 2 * hash(i), litBy(sky, red ? const Color(0xFFE2472E) : const Color(0xFFFBF3DE)));
+    _near.layer(c, Rect.fromLTRB(0, h * 0.86, w, h), sky, t, (c) {
+      // The foreground: tall grass and poppies against the light.
+      for (var i = 0; i < 30; i++) {
+        final x = w * (i + 0.8 * hash(i * 13)) / 30;
+        final s = h * (0.045 + 0.055 * hash(i * 19));
+        final at = Offset(x, h + 6);
+        drawTuft(
+          c,
+          at,
+          s,
+          t,
+          i * 11,
+          mix(gDark, const Color(0xFF0C1008), 0.45),
+          mix(gLit, gDark, 0.35 + 0.4 * hash(i)),
+        );
+        if (hash(i * 29) > 0.62) {
+          final sway = math.sin(t * 1.4 + x * 0.018) * 0.10;
+          final f = at + Offset(s * (sway + 0.1), -s * 1.22);
+          c.drawLine(at, f, stroke(gDark, 1.2));
+          final red = hash(i * 31) > 0.35;
+          _poppy(
+            c,
+            f,
+            4.6 + 2 * hash(i),
+            litBy(sky, red ? const Color(0xFFE2472E) : const Color(0xFFFBF3DE)),
+          );
+        }
       }
-    }
+    });
     final r = Offset.zero & size;
     c.drawRect(
       r,

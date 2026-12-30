@@ -41,7 +41,7 @@ class SummitScreen extends StatefulWidget {
 }
 
 class _SummitScreenState extends State<SummitScreen> {
-  final clock = SceneClock();
+  final clock = SceneClock()..calm = true;
   final _card = GlobalKey();
   SessionRecord? _record;
   Poem? _poem;

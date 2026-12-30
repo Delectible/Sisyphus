@@ -85,11 +85,37 @@ class AscentPainter extends CustomPainter {
 
   /// Where the boulder sits for a canvas [size] (for tap detection too).
   static (Offset, double) boulderAt(Size size) {
-    // On a short, wide screen the stone sits lower and smaller, between
-    // the timer and the buttons.
-    final short = size.width > size.height;
-    final r = math.min(size.width * 0.43, size.height * (short ? 0.2 : 0.26));
-    return (Offset(size.width * 0.5, size.height * (short ? 0.52 : 0.57)), r);
+    // Its top stays at the horizon, so it never hides what's beyond. In a
+    // wide window it sits lower, the horizon with it; on a phone on its
+    // side, between the timer and the buttons.
+    final wide = wideness(size), h = size.height;
+    final low = wide * smooth((h - 420) / 200);
+    final r = math.min(size.width * 0.43, h * (0.205 - 0.015 * wide + 0.025 * low));
+    return (Offset(size.width * 0.5, h * (0.57 + 0.02 * wide + 0.04 * low)), r);
+  }
+
+  /// 0 for an upright screen (a phone, a tablet) .. 1 for a wide window.
+  /// The view is framed anew for a wide one, not stretched.
+  static double wideness(Size s) => smooth((s.width / s.height - 0.78) / 0.55);
+
+  /// The session's mountain keeps a mountain's shape at any width: across the
+  /// view on a phone, a tall peak to the right of the stone in a wide window.
+  static Site siteFor(Size size) {
+    final w = size.width, h = size.height, wide = wideness(size);
+    final (_, br) = boulderAt(size);
+    final horizon = h * (0.345 + 0.075 * wide);
+    final tall = h * (0.157 + 0.158 * wide);
+    final across = math.min(w * 0.85, tall * 2.7);
+    final least = w * 0.10 + (w * 0.40 + br * 0.55) * wide;
+    final foot = (w * 0.95 - across).clamp(least, math.max(least, w * 0.5 + br * 0.9)).toDouble();
+    final back = math.min(foot + across, w * 0.97);
+    return Site(
+      footX: foot,
+      summitX: foot + (back - foot) * 0.706,
+      backX: back,
+      baseY: horizon + h * 0.035,
+      peakY: horizon + h * 0.035 - tall,
+    );
   }
 
   /// Ground travelled (world units).
@@ -160,13 +186,18 @@ class AscentPainter extends CustomPainter {
       step * 3.5 * state.motion + breathe * 2.5 - kick * 6 + slip * 14,
     );
     final full = Rect.fromLTWH(-12, -24, w + 24, h + 48);
-    final horizonY = h * 0.345;
-    final unit = math.min(w, h * 0.55);
+    final wide = wideness(size);
+    final horizonY = h * (0.345 + 0.075 * wide);
+    final unit = math.min(w, h * (0.55 + 0.12 * wide));
 
     // The sun rises on the left, stands high at noon behind the timer's
-    // foot, and goes down on the right.
+    // foot, and goes down on the right. (In a wide window it keeps to the
+    // open sky left of the timer: the mountain has the right.)
     final arc = math.sin(math.pi * (0.06 + 0.88 * state.day));
-    final sun = Offset(w * (0.12 + 0.76 * state.day), horizonY + h * 0.012 - h * 0.115 * arc);
+    final sun = Offset(
+      w * (0.12 - 0.04 * wide + (0.76 - 0.46 * wide) * state.day),
+      horizonY + h * 0.012 - h * (0.115 + 0.13 * wide) * arc,
+    );
     final lightX = (sun.dx / w - 0.5) * 1.5;
     drawSky(
       c,
@@ -180,24 +211,26 @@ class AscentPainter extends CustomPainter {
       cloud: 0.56 + 0.4 * rain,
       flash: flash * 0.7,
       // The timer's place: no stars through it.
-      clear: [Rect.fromLTWH(w * 0.12, 0, w * 0.76, h * 0.235)],
+      clear: [timerSky(size)],
     );
 
     // Far ranges and the session's own mountain, a gold light where you are.
-    final site = Site(
-      footX: w * 0.10,
-      summitX: w * 0.70,
-      backX: w * 0.95,
-      baseY: horizonY + h * 0.035,
-      peakY: horizonY - h * 0.122,
-    );
+    final site = siteFor(size);
     final hour = Sky.at((state.day * 90).round() / 90, night: night);
     _far.draw(
       c,
-      Rect.fromLTRB(full.left, horizonY - h * 0.19, full.right, horizonY + h * 0.06),
+      Rect.fromLTRB(full.left, site.peakY - h * (0.068 + 0.05 * wide), full.right, horizonY + h * 0.06),
       (hour, state.plan, w, h),
       (c) {
-        drawRanges(c, w, horizonY + h * 0.03, h * 0.075, hour, lightX: lightX, unit: math.min(w, h * 0.6));
+        drawRanges(
+          c,
+          w,
+          horizonY + h * 0.03,
+          h * (0.075 + 0.035 * wide),
+          hour,
+          lightX: lightX,
+          unit: math.min(w, h * 0.6),
+        );
         drawMountain(c, state.plan.profile(64), site, hour, lightX: lightX, haze: 0.30, green: 0.6, slot: 1);
         drawLedges(c, state.plan, site, hour, haze: 0.35);
       },
@@ -266,6 +299,7 @@ class AscentPainter extends CustomPainter {
         ..v4(bc.dx - lightX * br * 0.55, contactY + br * 0.10, br * 1.45, br * 0.34)
         ..f(t)
         ..f(rain)
+        ..v3(bc.dx, bc.dy - kick * 4, br * 0.90)
         ..noise();
       fillArea(c, Rect.fromLTRB(full.left, ridgeY - 40, full.right, full.bottom), sh);
     } else {
@@ -282,13 +316,17 @@ class AscentPainter extends CustomPainter {
     // Stones, tufts, shards and bones, coming toward us.
     final items = <(double z, double x, int i)>[];
     const depth = 14.0;
-    for (var i = 0; i < 90; i++) {
+    // (A wide window sees more of the slope either side.)
+    final broad = (w / span / 3.1).clamp(1.0, 2.2);
+    final count = (90 * (0.4 + 0.6 * broad)).round();
+    for (var i = 0; i < count; i++) {
       final z = 0.85 + ((hash(i * 17) * depth - walked) % depth + depth) % depth;
       if (z > ridgeZ) continue;
       final big = hash(i * 59) < 0.16;
       final x = big
-          ? (hash(i * 23) < 0.5 ? -1.0 : 1.0) * (2.1 + hash(i * 61) * 2.6)
-          : (hash(i * 23) - 0.5) * 8;
+          ? (hash(i * 23) < 0.5 ? -1.0 : 1.0) * (2.1 + hash(i * 61) * 2.6 * (2 * broad - 1))
+          : (hash(i * 23) - 0.5) * 8 * broad;
+      if (x.abs() * span / z > w * 0.5 + unit * 0.3 / z) continue;
       items.add((z, x, i));
     }
     items.sort((a, b) => b.$1.compareTo(a.$1));
@@ -389,7 +427,8 @@ class AscentPainter extends CustomPainter {
         flip: k % 3 == 0,
       );
     }
-    final tx = w / 2 + 3.1 * w * 0.105 * (0.8 + 0.5 * near);
+    // (On the left in a wide window, clear of the mountain.)
+    final tx = w / 2 + (wideness(Size(w, h)) > 0.5 ? -3.9 : 3.1) * w * 0.105 * (0.8 + 0.5 * near);
     final sway = math.sin(t * 0.9) * 0.02;
     c
       ..save()

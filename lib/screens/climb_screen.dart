@@ -253,6 +253,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
         _sync(settings, resting, dark);
         ascent.progress = resting ? 0 : s.progress(now);
         ascent.paused = s.paused || s.waiting;
+        clock.calm = resting || ascent.paused;
         return _last = PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
@@ -308,6 +309,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
                     children: [
                       SizedBox(height: short ? 2 : 10),
                       _TimerPill(
+                        beat: clock,
                         session: s,
                         now: now,
                         onTap: _exp.togglePause,
@@ -361,6 +363,7 @@ class _ClimbScreenState extends State<ClimbScreen> {
 /// The time, big in the sky with no box around it. Tap to pause.
 class _TimerPill extends StatefulWidget {
   const _TimerPill({
+    required this.beat,
     required this.session,
     required this.now,
     required this.onTap,
@@ -369,6 +372,7 @@ class _TimerPill extends StatefulWidget {
     required this.onSound,
     this.compact = false,
   });
+  final SceneClock beat;
   final bool sound, compact;
   final VoidCallback onSound;
   final Session session;
@@ -382,35 +386,19 @@ class _TimerPill extends StatefulWidget {
   State<_TimerPill> createState() => _TimerPillState();
 }
 
-class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMixin {
-  // Paused: the time breathes, so it's clearly stopped.
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
+class _TimerPillState extends State<_TimerPill> {
   // "Tap to pause" shows for the first moments of each phase.
   int _hintPhase = -1;
   DateTime _hintUntil = DateTime(0);
 
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
+  double? _since;
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session, now = widget.now, fg = widget.ink;
     final resting = session.phase == Phase.rest;
     final paused = session.paused;
-    if (paused && !_pulse.isAnimating) {
-      _pulse.repeat(reverse: true);
-    } else if (!paused && _pulse.isAnimating) {
-      _pulse
-        ..stop()
-        ..value = 0;
-    }
+    _since = paused ? _since ?? widget.beat.t : null;
     if (_hintPhase != session.index) {
       _hintPhase = session.index;
       _hintUntil = now.add(const Duration(seconds: 6));
@@ -477,8 +465,17 @@ class _TimerPillState extends State<_TimerPill> with SingleTickerProviderStateMi
                           weight: FontWeight.w700,
                         ).copyWith(letterSpacing: 6, shadows: shadow),
                       ),
-                      FadeTransition(
-                        opacity: Tween(begin: 1.0, end: 0.35).animate(_pulse),
+                      // Paused: the time breathes, so it's clearly stopped (with
+                      // the scene's own frames: a ticker would ask for more).
+                      ListenableBuilder(
+                        listenable: widget.beat,
+                        builder: (context, child) => Opacity(
+                          opacity: switch (_since) {
+                            final from? => 0.675 + 0.325 * math.cos((widget.beat.t - from) * math.pi / 1.4),
+                            null => 1,
+                          },
+                          child: child,
+                        ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(

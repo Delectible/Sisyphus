@@ -204,6 +204,10 @@ abstract final class HomeLayout {
   /// side, where the plan sits beside the painting.
   static double scene(double w, double h, {bool side = false}) => side ? h * 0.6 : math.min(w, h * 0.45);
 
+  /// On its side: where the painting melts into the plan's half, before and
+  /// after the line between them (fractions of the height).
+  static const meltFrom = 0.24, meltTo = 0.03;
+
   /// The mountain: foot, summit and peak height (fractions of the space).
   static const footX = 0.31, summitX = 0.80, peakY = 0.325;
 

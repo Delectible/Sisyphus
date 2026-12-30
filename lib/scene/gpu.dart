@@ -139,8 +139,7 @@ abstract final class Gpu {
 
   /// How finely an area of [pixels] is drawn (1: every pixel). A laptop's
   /// window has many times a phone's pixels and often a weaker chip.
-  static double share(Size pixels) {
-    const most = 1.5e6;
+  static double share(Size pixels, [double most = 1.5e6]) {
     final n = pixels.width * pixels.height;
     return kIsWeb && n > most ? math.sqrt(most / n) : 1;
   }
@@ -337,10 +336,48 @@ class Still {
 /// [key] changes. Clouds drift a few points a second, so nothing shows; each
 /// frame in between costs next to nothing.
 class Moving {
-  static const rate = 15;
+  /// [phase] (seconds): layers of one scene take turns, not the same frame.
+  Moving([this.phase = 0]);
+  final double phase;
+
+  /// Pictures a second. A browser's sky makes do with fewer: half a pixel of
+  /// drift in between.
+  static const rate = kIsWeb ? 8 : 15;
   ui.Image? _img;
   Object? _key;
   double _t = 0;
+
+  /// A layer of small things that sway or drift, in [paint] on nothing: all
+  /// of them one image, painted again [rate] times a second.
+  void layer(
+    Canvas c,
+    Rect r,
+    Object key,
+    double t,
+    void Function(Canvas c) paint, {
+    double scale = 1,
+    int rate = 15,
+  }) {
+    // (Phones: straight on. Tests as well.)
+    if (!kIsWeb) return paint(c);
+    final px = Gpu.dpr * scale * Gpu.share(r.size * (Gpu.dpr * scale));
+    final k = (r, key, Gpu.age, px);
+    if (_key != k || t < _t || t - _t > 1 / rate - 0.004) {
+      final rec = PictureRecorder();
+      paint(
+        Canvas(rec)
+          ..scale(px)
+          ..translate(-r.left, -r.top),
+      );
+      final pic = rec.endRecording();
+      _img?.dispose();
+      _img = pic.toImageSync((r.width * px).ceil(), (r.height * px).ceil());
+      pic.dispose();
+      _t = _key == k ? t : t - phase;
+      _key = k;
+    }
+    _show(c, _img!, r, px);
+  }
 
   void draw(
     Canvas c,
@@ -351,15 +388,16 @@ class Moving {
     Offset origin, {
     double scale = 1,
     bool now = false,
+    double fine = 1,
   }) {
-    final px = Gpu.dpr * scale * Gpu.share(r.size * (Gpu.dpr * scale));
+    final px = Gpu.dpr * scale * fine * Gpu.share(r.size * (Gpu.dpr * scale * fine));
     final k = (r.size, key, Gpu.age, px);
     // (Half a frame of slack: a step of the clock is never quite even.)
     if (now || _key != k || t < _t || t - _t > 1 / rate - 0.004) {
       _img?.dispose();
       _img = _render(r, px, sh, origin);
+      _t = _key == k ? t : t - phase;
       _key = k;
-      _t = t;
     }
     _show(c, _img!, r, px);
   }
@@ -387,7 +425,7 @@ void _show(Canvas c, ui.Image img, Rect r, double px) => c.drawImageRect(
 /// Fills [r] with a program that changes every frame (the ground). In a big
 /// browser window it's drawn a little coarser.
 void fillArea(Canvas c, Rect r, Shader sh) {
-  final share = Gpu.share(r.size * Gpu.dpr);
+  final share = Gpu.share(r.size * Gpu.dpr, 1.1e6);
   if (share == 1) {
     c.drawRect(r, Paint()..shader = sh);
     return;

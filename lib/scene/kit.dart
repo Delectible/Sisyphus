@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 export '../core/plan.dart' show hash;
@@ -65,4 +66,10 @@ void meander(Canvas c, Rect r, Color color, {double unit = 6}) {
   c.drawPath(path, paint);
   c.drawLine(Offset(x0, top - unit), Offset(x0 + n * cell, top - unit), paint);
   c.drawLine(Offset(x0, top + unit * 4), Offset(x0 + n * cell, top + unit * 4), paint);
+}
+
+/// The sky the timer stands in: no stars through it.
+Rect timerSky(Size s) {
+  final w = math.min(s.width * 0.76, s.height * 0.55);
+  return Rect.fromLTWH((s.width - w) / 2, 0, w, s.height * 0.235);
 }

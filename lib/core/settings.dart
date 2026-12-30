@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,7 +20,7 @@ class Settings extends ChangeNotifier {
     // so it becomes 120.
     _fps = rates.contains(_prefs.getInt('rate'))
         ? _prefs.getInt('rate')!
-        : (_prefs.getInt('fps') == 30 ? 30 : 120);
+        : (_prefs.getInt('fps') == 30 ? 30 : (kIsWeb ? 60 : 120));
     _longRest = _prefs.getBool('longRest') ?? false;
     _longMinutes = _prefs.getInt('longMinutes') ?? 15;
     _longEvery = _prefs.getInt('longEvery') ?? 4;
@@ -78,6 +79,7 @@ class Settings extends ChangeNotifier {
   set stillScenes(bool v) => _setBool('stillScenes', _stillScenes = v);
 
   /// Scene frame rate: 120 (or all the screen has), 60 or 30 (saves battery).
+  /// The website starts at 60: a big window at 120 makes a laptop's fan run.
   int get fps => _fps;
   set fps(int v) => _setInt('rate', _fps = rates.contains(v) ? v : 120);
 

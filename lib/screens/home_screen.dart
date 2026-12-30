@@ -91,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
   });
 
   // The painting moves (clouds, birds, fires) while home is on top.
-  final clock = SceneClock();
+  final clock = SceneClock()..calm = true;
   late final AppLifecycleListener _life = AppLifecycleListener(
     onShow: _wake,
     onResume: _wake,
@@ -207,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     unawaited(HapticFeedback.mediumImpact());
     _going = true;
     if (!_resume) scope.expedition.begin();
+    clock.calm = false;
     await _go.forward(from: 0);
     if (!mounted) return;
     // (It may have reached the summit while home was open.)
@@ -215,6 +216,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
       context,
     ).push(veilRoute(over ? const SummitScreen() : const ClimbScreen(), homeVeil(context)));
     _going = false;
+    clock.calm = true;
     if (!mounted) return;
     setState(() => _resume = false);
     _go.value = 0;
@@ -396,23 +398,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                   return Stack(
                     fit: StackFit.expand,
                     children: [
+                      painting,
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [groundCol.withValues(alpha: 0), groundCol],
+                            stops: [(pw - h * HomeLayout.meltFrom) / w, (pw + h * HomeLayout.meltTo) / w],
+                          ),
+                        ),
+                      ),
                       Row(
                         children: [
-                          SizedBox(width: pw, child: painting),
+                          SizedBox(width: pw),
                           Expanded(
-                            child: ColoredBox(
-                              color: groundCol,
-                              child: FadeTransition(
-                                opacity: kAlwaysCompleteAnimation,
-                                child: SafeArea(
-                                  left: false,
-                                  child: Column(
-                                    children: [
-                                      topBar,
-                                      title(onGround, 28),
-                                      Expanded(child: foot),
-                                    ],
-                                  ),
+                            child: FadeTransition(
+                              opacity: kAlwaysCompleteAnimation,
+                              child: SafeArea(
+                                left: false,
+                                child: Column(
+                                  children: [
+                                    topBar,
+                                    title(onGround, 28),
+                                    Expanded(child: foot),
+                                  ],
                                 ),
                               ),
                             ),

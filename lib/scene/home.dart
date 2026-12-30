@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/animation.dart' show Animation;
 import 'package:flutter/foundation.dart' show Listenable;
 import 'package:flutter/rendering.dart' show CustomPainter;
@@ -40,7 +41,7 @@ class HomeScene {
   static const u = w * HomeLayout.stoneR / Pose.stoneR;
   static const stoneAt = Offset(w * HomeLayout.stoneX, groundY - u * Pose.stoneR + 1);
 
-  static final _air = Moving();
+  static final _air = Moving(), _hills = Moving(0.02), _turf = Moving(0.045);
   static final _back = Still(), _past = Still(), _front = Still();
 
   /// The hill's edge at [x]: level where he stands, rolling elsewhere.
@@ -100,58 +101,67 @@ class HomeScene {
       baseY: groundY + h * 0.012,
       peakY: h * HomeLayout.peakY,
     );
-    _back.draw(c, _band(groundY - h * 0.17, groundY + 8), sky, scale: scale, (c) {
-      // Always the same six screens of them, whatever the window shows.
-      const from = -2.5 * w, wide = 6.0 * w;
-      c
-        ..save()
-        ..translate(from, 0);
-      drawRanges(c, wide, groundY + 6, h * 0.135, sky, seed: 4, unit: w);
-      c.restore();
-    });
-    // Your own range, oldest furthest off.
-    if (range.isNotEmpty && arrive > 0) {
-      _past.draw(
-        c,
-        _band(groundY - h * 0.24, groundY + h * 0.03),
-        (sky, range.length, range.first.total),
-        scale: scale,
-        alpha: arrive,
-        (c) {
-          for (var i = range.length - 1; i >= 0; i--) {
-            final p = range[i];
-            final mw = w * (0.30 + 0.10 * math.min(1, p.total / 180)) * (1 - i * 0.05);
-            final x0 = w * (-0.09 + 0.135 * i) + w * 0.04 * hash(i * 7);
-            drawMountain(
-              c,
-              p.profile(40, seed: i + 3),
-              Site(
-                footX: x0,
-                summitX: x0 + mw * 0.72,
-                backX: x0 + mw * 1.08,
-                baseY: groundY + 6,
-                peakY: groundY - h * (0.155 - 0.010 * i),
-              ),
-              sky,
-              haze: 0.46 + 0.055 * i,
-              seed: i + 5,
-              slot: 5 + i,
-            );
-          }
-        },
-      );
-    }
-    for (var i = -2; i <= 2; i++) {
-      if (view.right < (i - 0.6) * w || view.left > (i + 1.6) * w) continue;
-      drawMist(
-        c,
-        Rect.fromLTRB(i * w, groundY - h * 0.075, (i + 1) * w, groundY),
-        t,
-        sky.haze,
-        alpha: night ? 0.30 : 0.42,
-        seed: 1 + i * 40,
-      );
-    }
+    _hills.layer(
+      c,
+      _band(groundY - h * 0.26, groundY + h * 0.03),
+      (sky, range.length, arrive),
+      t,
+      scale: scale,
+      (c) {
+        _back.draw(c, _band(groundY - h * 0.17, groundY + 8), sky, scale: scale, (c) {
+          // Always the same six screens of them, whatever the window shows.
+          const from = -2.5 * w, wide = 6.0 * w;
+          c
+            ..save()
+            ..translate(from, 0);
+          drawRanges(c, wide, groundY + 6, h * 0.135, sky, seed: 4, unit: w);
+          c.restore();
+        });
+        // Your own range, oldest furthest off.
+        if (range.isNotEmpty && arrive > 0) {
+          _past.draw(
+            c,
+            _band(groundY - h * 0.24, groundY + h * 0.03),
+            (sky, range.length, range.first.total),
+            scale: scale,
+            alpha: arrive,
+            (c) {
+              for (var i = range.length - 1; i >= 0; i--) {
+                final p = range[i];
+                final mw = w * (0.30 + 0.10 * math.min(1, p.total / 180)) * (1 - i * 0.05);
+                final x0 = w * (-0.09 + 0.135 * i) + w * 0.04 * hash(i * 7);
+                drawMountain(
+                  c,
+                  p.profile(40, seed: i + 3),
+                  Site(
+                    footX: x0,
+                    summitX: x0 + mw * 0.72,
+                    backX: x0 + mw * 1.08,
+                    baseY: groundY + 6,
+                    peakY: groundY - h * (0.155 - 0.010 * i),
+                  ),
+                  sky,
+                  haze: 0.46 + 0.055 * i,
+                  seed: i + 5,
+                  slot: 5 + i,
+                );
+              }
+            },
+          );
+        }
+        for (var i = -2; i <= 2; i++) {
+          if (view.right < (i - 0.6) * w || view.left > (i + 1.6) * w) continue;
+          drawMist(
+            c,
+            Rect.fromLTRB(i * w, groundY - h * 0.075, (i + 1) * w, groundY),
+            t,
+            sky.haze,
+            alpha: night ? 0.30 : 0.42,
+            seed: 1 + i * 40,
+          );
+        }
+      },
+    );
 
     void mountain(Canvas c) {
       drawMountain(c, profile, site, sky, haze: 0.05, slot: 3);
@@ -187,46 +197,51 @@ class HomeScene {
       size: w * 0.018,
     );
 
-    // The hill he stands on, dark earth below.
-    const step = w / 40;
-    final first = (view.left / step).floor() - 1, last = (view.right / step).ceil() + 1;
-    final hill = Path()..moveTo(first * step, view.bottom);
-    for (var i = first; i <= last; i++) {
-      hill.lineTo(i * step, _hill(i * step));
-    }
-    hill
-      ..lineTo(last * step, view.bottom)
-      ..close();
-    final turf = litBy(sky, const Color(0xFF6F7440)), soil = litBy(sky, const Color(0xFF5B4433));
-    c.drawPath(
-      hill,
-      Paint()
-        ..shader = Gradient.linear(
-          const Offset(0, groundY - 4),
-          const Offset(0, groundY + h * 0.062),
-          [turf, mix(turf, soil, 0.65), mix(soil, ground, 0.55), ground],
-          const [0, 0.16, 0.45, 1],
-        ),
-    );
-    // Grass and flowers along the edge, bending in the wind.
-    final gDark = litBy(sky, const Color(0xFF454C28)), gLit = litBy(sky, const Color(0xFFB3AE5C));
-    const cell = w / 46;
-    for (var i = (view.left / cell).floor() - 2; i <= (view.right / cell).ceil() + 1; i++) {
-      final n = i + 5000;
-      final x = cell * (i + hash(n * 13));
-      final under = (x - stoneAt.dx).abs() < u * 2.4;
-      final s = w * (0.014 + 0.024 * hash(n * 19)) * (under ? 0.5 : 1);
-      final at = Offset(x, _hill(x) + 3 + 5 * hash(n * 23));
-      drawTuft(c, at, s, t, n * 11, gDark, gLit, blades: 6);
-      if (hash(n * 29) > 0.72 && !under) {
-        final sway = math.sin(t * 1.4 + x * 0.018) * 0.10;
-        c.drawCircle(
-          at + Offset(s * (sway + 0.05), -s * 1.2),
-          w * 0.0042,
-          fill(litBy(sky, hash(n * 31) > 0.4 ? const Color(0xFFE2472E) : const Color(0xFFFFF3DC))),
-        );
+    // (The earth under the band is one colour.)
+    final deep = groundY + h * 0.07;
+    if (kIsWeb) c.drawRect(Rect.fromLTRB(view.left, deep - 1, view.right, view.bottom), fill(ground));
+    _turf.layer(c, _band(groundY - w * 0.07, kIsWeb ? deep : view.bottom), sky, t, scale: scale, (c) {
+      // The hill he stands on, dark earth below.
+      const step = w / 40;
+      final first = (view.left / step).floor() - 1, last = (view.right / step).ceil() + 1;
+      final hill = Path()..moveTo(first * step, view.bottom);
+      for (var i = first; i <= last; i++) {
+        hill.lineTo(i * step, _hill(i * step));
       }
-    }
+      hill
+        ..lineTo(last * step, view.bottom)
+        ..close();
+      final turf = litBy(sky, const Color(0xFF6F7440)), soil = litBy(sky, const Color(0xFF5B4433));
+      c.drawPath(
+        hill,
+        Paint()
+          ..shader = Gradient.linear(
+            const Offset(0, groundY - 4),
+            const Offset(0, groundY + h * 0.062),
+            [turf, mix(turf, soil, 0.65), mix(soil, ground, 0.55), ground],
+            const [0, 0.16, 0.45, 1],
+          ),
+      );
+      // Grass and flowers along the edge, bending in the wind.
+      final gDark = litBy(sky, const Color(0xFF454C28)), gLit = litBy(sky, const Color(0xFFB3AE5C));
+      const cell = w / 46;
+      for (var i = (view.left / cell).floor() - 2; i <= (view.right / cell).ceil() + 1; i++) {
+        final n = i + 5000;
+        final x = cell * (i + hash(n * 13));
+        final under = (x - stoneAt.dx).abs() < u * 2.4;
+        final s = w * (0.014 + 0.024 * hash(n * 19)) * (under ? 0.5 : 1);
+        final at = Offset(x, _hill(x) + 3 + 5 * hash(n * 23));
+        drawTuft(c, at, s, t, n * 11, gDark, gLit, blades: 6);
+        if (hash(n * 29) > 0.72 && !under) {
+          final sway = math.sin(t * 1.4 + x * 0.018) * 0.10;
+          c.drawCircle(
+            at + Offset(s * (sway + 0.05), -s * 1.2),
+            w * 0.0042,
+            fill(litBy(sky, hash(n * 31) > 0.4 ? const Color(0xFFE2472E) : const Color(0xFFFFF3DC))),
+          );
+        }
+      }
+    });
   }
 
   void drawShadows(Canvas c, [double dx = 0]) {

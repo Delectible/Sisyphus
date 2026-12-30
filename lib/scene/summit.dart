@@ -40,9 +40,11 @@ class SummitPainter extends CustomPainter {
     c.clipRect(Offset.zero & size);
     final un = math.min(w, h * 1.05);
     final sea = h * 0.60;
-    final top = Offset(w * 0.40, h * 0.735);
+    // (Over the words below, at any width.)
+    final mid = w * 0.5 - un * 0.10;
+    final top = Offset(mid, h * 0.735);
     final k = un * 0.262;
-    final sun = Offset(w * 0.40 + k * 1.28, sea - h * (dark ? 0.145 : 0.040));
+    final sun = Offset(mid + k * 1.28, sea - h * (dark ? 0.145 : 0.040));
 
     drawSky(
       c,

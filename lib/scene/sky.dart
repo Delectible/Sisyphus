@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'gpu.dart';
 import 'kit.dart';
 
@@ -259,7 +261,18 @@ void drawSky(
   if (keep != null && Gpu.detail == 1) {
     // A shooting star or lightning needs every frame.
     final falling = s.stars > 0.01 && (t % 17 - 6).clamp(0.0, 1.2) == t % 17 - 6;
-    keep.draw(c, r, (s.night, unit), t, sh, own.topLeft, scale: scale, now: falling || flash > 0.002);
+    keep.draw(
+      c,
+      r,
+      (s.night, unit),
+      t,
+      sh,
+      own.topLeft,
+      scale: scale,
+      // Clouds are soft: a browser draws them coarser by day. Stars aren't.
+      fine: kIsWeb && s.stars < 0.01 ? 0.7 : 1,
+      now: falling || flash > 0.002,
+    );
     return;
   }
   c

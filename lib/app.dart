@@ -55,6 +55,7 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
     widget.settings.addListener(_screenRate);
     SceneClock.watch();
     Opening.watch();
+    SceneClock.touched();
   }
 
   void _screenRate() => ScreenRate.ask(fast: widget.settings.fps > 60 && !widget.settings.stillScenes);
@@ -86,6 +87,7 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
     // In a browser "inactive" is another window in front; the page is
     // still in view.
     final shown = state == AppLifecycleState.resumed || (kIsWeb && state == AppLifecycleState.inactive);
+    SceneClock.behind(state != AppLifecycleState.resumed);
     // Ready-made art can be lost with the screen while the app is away.
     if (state == AppLifecycleState.paused) _away = true;
     if (state == AppLifecycleState.resumed && _away) {
@@ -117,11 +119,16 @@ class _SisyphusAppState extends State<SisyphusApp> with WidgetsBindingObserver {
           navigatorObservers: [routes],
           builder: (context, child) {
             Gpu.dpr = math.min(3, MediaQuery.devicePixelRatioOf(context));
-            return Stack(
-              children: [
-                child!,
-                LaurelBanner(watch: widget.laurels),
-              ],
+            return Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerHover: (_) => SceneClock.touched(),
+              onPointerDown: (_) => SceneClock.touched(),
+              child: Stack(
+                children: [
+                  child!,
+                  LaurelBanner(watch: widget.laurels),
+                ],
+              ),
             );
           },
         ),

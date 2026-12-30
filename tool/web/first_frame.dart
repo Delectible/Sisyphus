@@ -44,6 +44,9 @@ void main() {
   // The background on html only: on body it would paint over #ff (z-index -1).
   String base(Colours c) =>
       'html{background:${ground(c)}}body{background:transparent}#ff{background:${ground(c)}}';
+  String melt(Colours c) =>
+      'background:linear-gradient(90deg,transparent calc(var(--w) - var(--h)*${n(HomeLayout.meltFrom)}),'
+      '${c.ground} calc(var(--w) + var(--h)*${n(HomeLayout.meltTo)}))';
   String pictures(String m, String wide) =>
       '.ff-sky{background-image:url(first/$m-sky$wide.webp)}.ff-land{background-image:url(first/$m-land$wide.webp)}';
   String small(String m) => [
@@ -71,8 +74,9 @@ void main() {
       '@media $narrow and $light{${pictures('day', '')}}'
       '@media $narrow and $dark{${pictures('night', '')}}'
       '@media (min-aspect-ratio:591/1000) and $light{${pictures('day', '-wide')}}@media (min-aspect-ratio:591/1000) and $dark{${pictures('night', '-wide')}}'
-      // The way in on a phone's side: the plan's half is plain ground.
-      '@media $side{html{background:${day.ground}}}@media $side and $dark{html{background:${night.ground}}}'
+      // A phone on its side: the picture melts into the plan's half.
+      '@media $side{#ff{width:100vw}#ff::after{content:"";position:absolute;inset:0;${melt(day)}}}'
+      '@media $side and $dark{#ff::after{${melt(night)}}}'
       '</style>';
 
   final preload = StringBuffer();

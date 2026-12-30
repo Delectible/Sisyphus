@@ -132,3 +132,22 @@ Requests by number, newest last.
     most) until every layer of the picture is ready. The words and buttons
     come first, over the picture, before the scene is drawn, and
     everything the app needs is asked for at once.
+16. **0.3.2** Website: his laptop's fan ran hard. Measured part by part
+    (`tool/web/load.cjs`), the picture kept the same: the site starts at 60
+    frames a second instead of 120 (120 is still in Settings); home, the
+    valley, the summit and a pause run at half that; so does everything
+    after a minute without a touch, and 20 with another window in front;
+    the sky is drawn 8 times a second and by day a little coarser; grass,
+    mist, meadow and reeds are kept as layers drawn 15 times a second; the
+    climb's ground, over half of its work, skips what can't be seen (behind
+    the stone, distant grit, rain when it's dry; phones too) and is a
+    little coarser on sharp screens; the paused timer no longer asks for
+    every frame the screen has.
+17. **0.3.2** The climb looked wrong in a wide window: too wide, and the
+    background hidden. The mountain was stretched across the window into a
+    low hill behind the stone. A wide window (and a tablet or phone on its
+    side) now has its own view: closer in, the horizon higher, a proper
+    peak right of the stone, the sun's way on the left, rocks across the
+    whole slope. The valley's mountain keeps its shape too, the summit sits
+    over its words, and home on a phone's side melts into its panel.
+    Checked from 320x568 to 2200x900; `test/framing_test.dart` holds it.

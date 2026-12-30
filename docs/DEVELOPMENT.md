@@ -99,3 +99,8 @@ open it with any password.
 
 `python3 tool/icon/make_icons.py` (Pillow + numpy) writes every launcher,
 store and social image from one drawing.
+- How hard the site works a computer: build with `--dart-define=BENCH=true`
+  (time then goes one step a frame, so a slow machine still shows the cost
+  of each), then `node tool/web/load.cjs BUILD 1440x800 2` prints processor
+  time and draws a frame for home, climb and valley. It uses software
+  graphics, so compare builds with each other, not with a real laptop.
