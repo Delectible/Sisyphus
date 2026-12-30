@@ -61,7 +61,11 @@ don't keep (CI does the same), then `flutter pub get`.
   block in `web/index.html`; run it after changing home, its sky, the
   standard plan or Sisyphus. `HomeLayout` has the space it's all drawn in.
   `lib/core/opening.dart` + `web/flutter_bootstrap.js` hand over from
-  picture to app; `tool/web/check_first.cjs` takes both for a pixel check.
+  picture to app (words, then the scene drawn unseen, then it melts in);
+  `tool/web/check_first.cjs` takes both for a pixel check (the words
+  differ). `tool/web/preload.mjs`, run by the deploy, lists all the app
+  fetches at the start; `hold.css` (answered late by the server) holds the
+  first paint, see `web/index.html`.
 - The website never builds the heavy programs (`stone_map`, `figure`,
   `hand`, `rock`): `sh tool/web/art.sh` draws their pieces into `web/art/`
   (`Gpu.firstArt`, `laterArt`); run it after changing one of them or a

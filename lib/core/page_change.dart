@@ -44,7 +44,7 @@ class PageChange extends PredictiveBackPageTransitionsBuilder {
         context,
         swipe ? animation : kAlwaysCompleteAnimation,
         swipe ? secondaryAnimation : kAlwaysDismissedAnimation,
-        PhoneWidth(child: child),
+        PhoneWidth(first: route.isFirst, child: child),
       ),
     );
   }

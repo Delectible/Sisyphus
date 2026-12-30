@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'core/alerts.dart';
 import 'core/browser.dart' as browser;
 import 'core/expedition.dart';
 import 'core/laurels.dart';
+import 'core/opening.dart';
 import 'core/settings.dart';
 import 'core/stats.dart';
 import 'scene/gpu.dart';
@@ -30,6 +33,8 @@ Future<void> main() async {
   final stats = Stats(prefs);
   final expedition = Expedition(prefs, settings, stats, alerts: Alerts.instance);
   final laurels = LaurelWatch(prefs, stats);
-  await art;
+  // (The website shows its words while the scene is still on its way.)
+  if (!kIsWeb) await art;
   runApp(SisyphusApp(settings: settings, stats: stats, expedition: expedition, laurels: laurels));
+  if (kIsWeb) unawaited(art.whenComplete(Opening.ready));
 }

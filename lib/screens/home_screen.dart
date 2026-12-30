@@ -43,6 +43,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, RouteAware {
+  // Begin was pressed before the website's scene was there.
+  bool _wanted = false;
+
   // The mountain eases from one plan's shape to the next.
   late final _shape = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
   List<double> _from = Plan.standard.profile(HomeLayout.samples);
@@ -60,10 +63,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     duration: const Duration(milliseconds: 550),
     value: Opening.done.value ? 1 : 0,
   );
+  void _shown() => setState(() {});
+
+  // The scene over the website's opening picture, from next to nothing.
+  late final _melt = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    value: Opening.drawn.value ? 1 : 0.01,
+  );
+  void _drawn() {
+    if (_wanted || !Opening.same) _melt.duration = const Duration(milliseconds: 150);
+    _melt.forward().whenComplete(Opening.finish);
+  }
+
   void _opened() {
+    setState(() {});
     clock.start();
     _replan();
     _arrive.forward();
+    if (_wanted) unawaited(_begin());
     _warm();
   }
 
@@ -98,6 +116,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
       _warm();
     } else {
       Opening.done.addListener(_opened);
+      Opening.scene.addListener(_shown);
+      Opening.drawn.addListener(_drawn);
     }
   }
 
@@ -143,6 +163,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     _go.dispose();
     _arrive.dispose();
     Opening.done.removeListener(_opened);
+    Opening.scene.removeListener(_shown);
+    Opening.drawn.removeListener(_drawn);
+    _melt.dispose();
     super.dispose();
   }
 
@@ -176,6 +199,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
 
   Future<void> _begin() async {
     if (_going) return;
+    if (!Opening.done.value) {
+      _wanted = true;
+      return;
+    }
     final scope = AppScope.of(context);
     unawaited(HapticFeedback.mediumImpact());
     _going = true;
@@ -208,7 +235,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
       Opening.same = Theme.of(context).brightness == MediaQuery.platformBrightnessOf(context);
     }
     return Scaffold(
-      backgroundColor: groundCol,
+      // (The opening's steps rebuild this: see _shown, _opened.)
+      backgroundColor: Opening.done.value ? groundCol : Colors.transparent,
       body: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth, h = box.maxHeight;
@@ -318,33 +346,38 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                 final painting = Stack(
                   fit: StackFit.expand,
                   children: [
-                    FullBleed(
-                      builder: (context, past) => CustomPaint(
-                        painter: HomePainter(
-                          clock,
-                          arrive: _arrive,
-                          middle: past + pw / 2,
-                          groundY: groundY,
-                          width: sw,
-                          go: _go,
-                          profile: profile,
-                          plan: shown,
-                          settled:
-                              _to.length == profile.length && (done == 1 || done == 0 && !_shape.isAnimating),
-                          grow: _shape.isAnimating ? done : 1,
-                          sky: sky,
-                          skin: skinById(s.skin),
-                          range: [for (final r in stats.recent.take(6)) planOf(r)],
+                    if (Opening.scene.value)
+                      FadeTransition(
+                        opacity: _melt,
+                        child: FullBleed(
+                          builder: (context, past) => CustomPaint(
+                            painter: HomePainter(
+                              clock,
+                              arrive: _arrive,
+                              middle: past + pw / 2,
+                              groundY: groundY,
+                              width: sw,
+                              go: _go,
+                              profile: profile,
+                              plan: shown,
+                              settled:
+                                  _to.length == profile.length &&
+                                  (done == 1 || done == 0 && !_shape.isAnimating),
+                              grow: _shape.isAnimating ? done : 1,
+                              sky: sky,
+                              skin: skinById(s.skin),
+                              range: [for (final r in stats.recent.take(6)) planOf(r)],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 );
                 final summitLabel = Positioned(
                   right: labelRight,
                   top: peakTop - 46,
                   child: FadeTransition(
-                    opacity: _arrive,
+                    opacity: kAlwaysCompleteAnimation,
                     child: IgnorePointer(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
@@ -370,7 +403,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                             child: ColoredBox(
                               color: groundCol,
                               child: FadeTransition(
-                                opacity: _arrive,
+                                opacity: kAlwaysCompleteAnimation,
                                 child: SafeArea(
                                   left: false,
                                   child: Column(
@@ -396,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                     painting,
                     if (!_resume) summitLabel,
                     FadeTransition(
-                      opacity: _arrive,
+                      opacity: kAlwaysCompleteAnimation,
                       child: SafeArea(
                         child: Column(
                           children: [
@@ -427,7 +460,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                       top: groundY,
                       bottom: 0,
                       child: FadeTransition(
-                        opacity: _arrive,
+                        opacity: kAlwaysCompleteAnimation,
                         child: SafeArea(top: false, child: foot),
                       ),
                     ),

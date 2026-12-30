@@ -12,6 +12,7 @@ import {brotliCompressSync, constants} from 'node:zlib';
 const root = path.join(import.meta.dirname, '..'), json = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
 const project = json('project.json'), out = path.join(root, 'build/worker'), stop = m => { console.error(m); process.exit(1); };
 const site = ['build/web', 'dist'].map(d => path.join(root, d)).find(d => fs.existsSync(path.join(d, 'index.html'))) ?? stop('Build the site first.');
+if (fs.existsSync(path.join(root, 'tool/web/preload.mjs')) && site.endsWith('web')) await import('./web/preload.mjs');
 const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', wasm: 'application/wasm', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', xml: 'application/xml', ttf: 'font/ttf', otf: 'font/otf', woff2: 'font/woff2', mp3: 'audio/mpeg'};
 
 fs.rmSync(out, {recursive: true, force: true}); fs.mkdirSync(path.join(out, 'files'), {recursive: true});
@@ -38,6 +39,8 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Not allowed', {status: 405, headers: always});
     let name; try { name = decodeURIComponent(pathname); } catch { return new Response('Bad address', {status: 400, headers: always}); }
     // An address without a file ending is a page of the app itself.
+    // Holds a page's first paint until the page lets go (web/index.html).
+    if (pathname === '/hold.css') { await scheduler.wait(1000); return new Response('', {headers: {...always, 'Content-Type': 'text/css', 'Cache-Control': 'no-store'}}); }
     const hit = files[name] ?? (name.split('/').pop().includes('.') ? undefined : files['/index.html']);
     if (!hit) return new Response('Not found', {status: 404, headers: always});
     const [body, type, hash] = hit, open = ${JSON.stringify(project.readBy ?? null)};

@@ -85,6 +85,9 @@ Future<Uint8List?> fetchArt(String name) async {
   }
 }
 
+/// The app's words are drawn, on nothing: they can lie over the picture.
+void wordsDrawn() => web.window.dispatchEvent(web.Event('words-drawn'));
+
 /// Tells web/flutter_bootstrap.js that the app's first scene is drawn;
 /// [over] when the page's picture has gone from on top of it.
 void sceneDrawn({required bool same, required void Function() over}) {

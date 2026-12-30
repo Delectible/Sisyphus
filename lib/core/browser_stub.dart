@@ -6,6 +6,7 @@ bool get notifyAllowed => false;
 Future<bool> askNotify() async => false;
 Future<void> notify(String title, String body) async {}
 
+void wordsDrawn() {}
 void sceneDrawn({required bool same, required void Function() over}) {}
 Future<Uint8List?> fetchArt(String name) async => null;
 bool get stuckBefore => false;

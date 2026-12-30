@@ -3,12 +3,18 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'opening.dart';
+
 /// Browser on a wide screen: a page keeps its phone shape, centred on its
 /// own paper; the painted scenes reach out past it to fill the window
 /// ([FullBleed]). A window much wider than tall (a phone on its side) gets
 /// the whole width. On the phones it does nothing.
 class PhoneWidth extends StatelessWidget {
-  const PhoneWidth({super.key, required this.child});
+  const PhoneWidth({super.key, this.first = false, required this.child});
+
+  /// The page the website opens on: no paper until its scene is drawn, so
+  /// the opening picture shows through.
+  final bool first;
 
   final Widget child;
   static const max = 520.0;
@@ -23,8 +29,12 @@ class PhoneWidth extends StatelessWidget {
         final mq = MediaQuery.of(context);
         return _Window(
           width: box.maxWidth,
-          child: ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
+          child: ValueListenableBuilder(
+            valueListenable: Opening.done,
+            builder: (context, done, child) => ColoredBox(
+              color: first && !done ? const Color(0x00000000) : Theme.of(context).scaffoldBackgroundColor,
+              child: child,
+            ),
             child: Center(
               child: SizedBox(
                 width: w,

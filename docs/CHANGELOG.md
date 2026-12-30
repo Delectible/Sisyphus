@@ -125,3 +125,10 @@ Requests by number, newest last.
     is under way, with its clock and "Back to the mountain", instead of
     jumping into it. A climb that ends while the app is closed goes on to
     its summit (phones too), and the climb no longer blanks as it closes.
+15. **0.3.2** Website: the land and Sisyphus still flickered on the way in,
+    and the buttons took three seconds. The live scene matches its picture
+    but not to the pixel, so detail shimmered when they were swapped; now
+    it melts in over 0.9 s, and the page's first paint waits (0.8 s at
+    most) until every layer of the picture is ready. The words and buttons
+    come first, over the picture, before the scene is drawn, and
+    everything the app needs is asked for at once.
