@@ -16,13 +16,12 @@ class Alerts {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _ready = false;
-  bool _exact = false;
 
   static const _icon = 'ic_stat_sisyphus';
   static const _terracotta = Color(0xFFB0502F);
 
   /// Phase changes that should be heard (sound, heads-up).
-  static AndroidNotificationDetails _alerting({bool live = false, DateTime? endsAt}) =>
+  static AndroidNotificationDetails _alerting({bool live = false, DateTime? endsAt, Duration? gone}) =>
       AndroidNotificationDetails(
         'phases',
         'Phase changes',
@@ -38,10 +37,11 @@ class Alerts {
         chronometerCountDown: endsAt != null,
         when: endsAt?.millisecondsSinceEpoch,
         showWhen: endsAt != null,
+        timeoutAfter: gone?.inMilliseconds,
       );
 
   /// The quiet live countdown that sits in the shade during a session.
-  static AndroidNotificationDetails _quiet({DateTime? endsAt}) => AndroidNotificationDetails(
+  static AndroidNotificationDetails _quiet({DateTime? endsAt, Duration? gone}) => AndroidNotificationDetails(
     'session',
     'Session countdown',
     channelDescription: 'The time left in the current ascent or rest.',
@@ -57,6 +57,7 @@ class Alerts {
     chronometerCountDown: endsAt != null,
     when: endsAt?.millisecondsSinceEpoch,
     showWhen: endsAt != null,
+    timeoutAfter: gone?.inMilliseconds,
   );
 
   static const _ios = DarwinNotificationDetails(interruptionLevel: InterruptionLevel.timeSensitive);
@@ -100,7 +101,6 @@ class Alerts {
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (android != null) {
         await android.requestNotificationsPermission();
-        _exact = await android.canScheduleExactNotifications() ?? false;
       }
       await _plugin
           .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
@@ -114,9 +114,8 @@ class Alerts {
     if (android == null) return true;
     try {
       await android.requestExactAlarmsPermission();
-      _exact = await android.canScheduleExactNotifications() ?? false;
     } catch (_) {}
-    return _exact;
+    return exactAllowed();
   }
 
   Future<bool> exactAllowed() async {
@@ -124,7 +123,7 @@ class Alerts {
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android == null) return true;
     try {
-      return _exact = await android.canScheduleExactNotifications() ?? false;
+      return await android.canScheduleExactNotifications() ?? false;
     } catch (_) {
       return false;
     }
@@ -133,17 +132,43 @@ class Alerts {
   /// Lines up every notification for [s]: on Android with [countdown], a
   /// live countdown now and, at each phase end, the next phase's countdown
   /// (alerting when [alerts]); otherwise plain alerts at each phase end.
+  ///
+  /// Each has a number of its own: to Android an alarm with the number of
+  /// one already set replaces it. So a countdown doesn't take the last one's
+  /// place by itself; each goes ([AndroidNotificationDetails.timeoutAfter])
+  /// as its phase ends and the next one shows.
   Future<void> schedule(Session? s, {required bool alerts, required bool countdown}) async {
     if (!_ready) return;
     if (kIsWeb) return _scheduleWeb(s, alerts: alerts, countdown: countdown);
+    // One at a time, and a newer call ends the one under way: else what it
+    // still sets would stay behind (alerts for a climb that was left).
+    final turn = ++_turn;
+    return _queue = _queue.then((_) async {
+      if (turn == _turn) await _schedulePhone(s, alerts: alerts, countdown: countdown, turn: turn);
+    });
+  }
+
+  int _turn = 0;
+  Future<void> _queue = Future.value();
+
+  Future<void> _schedulePhone(
+    Session? s, {
+    required bool alerts,
+    required bool countdown,
+    required int turn,
+  }) async {
     try {
       await _plugin.cancelAll();
       if (s == null || s.finished) return;
       final android = defaultTargetPlatform == TargetPlatform.android;
       final live = android && countdown;
       if (!alerts && !live) return;
+      // (Asked each time: it can be switched in Android's settings, and a
+      // restart forgets.)
+      final exact = await exactAllowed();
+      if (turn != _turn) return;
       final now = DateTime.now();
-      final mode = _exact
+      final mode = exact
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
 
@@ -153,11 +178,13 @@ class Alerts {
           id: _liveId,
           title: title,
           body: body,
-          notificationDetails: NotificationDetails(android: _quiet(endsAt: s.running ? s.endsAt : null)),
+          notificationDetails: NotificationDetails(
+            android: _quiet(endsAt: s.endsAt, gone: s.endsAt?.difference(now)),
+          ),
         );
       }
-      var id = 1;
       for (final u in s.upcoming()) {
+        if (turn != _turn) return;
         if (!u.at.isAfter(now)) continue;
         final last = u.index >= s.phaseCount - 1;
         final next = u.index + 1;
@@ -165,17 +192,20 @@ class Alerts {
         final (title, body) = _text(s, u.index);
         NotificationDetails details;
         if (live) {
-          final endsAt = continues ? u.at.add(s.phaseLength(next)) : null;
+          // (Alerts off: nothing to say once the countdowns are over.)
+          if (!alerts && !continues) continue;
+          final gone = continues ? s.phaseLength(next) : null;
+          final endsAt = gone == null ? null : u.at.add(gone);
           details = NotificationDetails(
             android: alerts
-                ? _alerting(live: continues, endsAt: endsAt)
-                : (continues ? _quiet(endsAt: endsAt) : _alerting()),
+                ? _alerting(live: continues, endsAt: endsAt, gone: gone)
+                : _quiet(endsAt: endsAt, gone: gone),
           );
         } else {
           details = NotificationDetails(android: _alerting(), iOS: _ios);
         }
         await _plugin.zonedSchedule(
-          id: live ? _liveId : id++,
+          id: u.index + 1,
           scheduledDate: tz.TZDateTime.from(u.at, tz.UTC),
           notificationDetails: details,
           androidScheduleMode: mode,
@@ -188,7 +218,7 @@ class Alerts {
     }
   }
 
-  static const _liveId = 100;
+  static const _liveId = 1000;
 
   // Browser: a timer per phase end while the page is open, and the time
   // left in the tab title (the browser's stand-in for the live countdown).

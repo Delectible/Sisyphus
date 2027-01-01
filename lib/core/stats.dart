@@ -71,15 +71,19 @@ class Stats extends ChangeNotifier {
   Stats(this._prefs) {
     final raw = _prefs.getString(_key);
     if (raw != null) {
+      // What can't be read is left out, and only that; the save as it was
+      // is put aside, for the next one overwrites it.
       try {
         _load(jsonDecode(raw) as Map<String, dynamic>);
       } catch (_) {
-        // A broken save starts over rather than crashing the app.
+        _broken = true;
       }
+      if (_broken) _prefs.setString('${_key}_broken', raw);
     }
   }
 
   static const _key = 'stats';
+  bool _broken = false;
   final SharedPreferences _prefs;
 
   int mountains = 0;
@@ -119,7 +123,7 @@ class Stats extends ChangeNotifier {
   int streak([DateTime? now]) {
     final today = _day(now ?? DateTime.now());
     var d = today;
-    if ((daily[dayKey(d)] ?? 0) < 60) d = d.subtract(const Duration(days: 1));
+    if ((daily[dayKey(d)] ?? 0) < 60) d = DateTime(d.year, d.month, d.day - 1);
     var n = 0;
     while ((daily[dayKey(d)] ?? 0) >= 60) {
       n++;
@@ -150,13 +154,28 @@ class Stats extends ChangeNotifier {
     ];
   }
 
-  /// Focus time [d] spent at [at] (counted the moment it happens, so an
-  /// abandoned climb still counts).
-  void addFocus(Duration d, DateTime at) {
+  /// Focus time [d] that ended at [at] (counted the moment it happens, so an
+  /// abandoned climb still counts). Each day gets its own part of a climb
+  /// over midnight. [over]: how long it took by the clock (debug speeds).
+  void addFocus(Duration d, DateTime at, {Duration? over}) {
     if (d <= Duration.zero) return;
     focus += d;
-    final k = dayKey(at);
-    daily[k] = (daily[k] ?? 0) + d.inSeconds;
+    final took = over == null || over <= Duration.zero ? d : over;
+    final from = at.subtract(took);
+    var left = d.inSeconds;
+    var end = at;
+    while (true) {
+      // The midnight [end] comes after (the one before, when it is one).
+      var day = _day(end);
+      if (day == end) day = DateTime(end.year, end.month, end.day - 1);
+      final part = from.isBefore(day)
+          ? math.min(left, (d.inSeconds * (end.difference(day).inMilliseconds / took.inMilliseconds)).round())
+          : left;
+      if (part > 0) daily[dayKey(day)] = (daily[dayKey(day)] ?? 0) + part;
+      left -= part;
+      if (!from.isBefore(day)) break;
+      end = day;
+    }
     bestStreak = math.max(bestStreak, longestRun());
     _save();
   }
@@ -228,30 +247,53 @@ class Stats extends ChangeNotifier {
   static DateTime _day(DateTime t) => DateTime(t.year, t.month, t.day);
 
   void _load(Map<String, dynamic> j) {
-    mountains = j['mountains'] as int? ?? 0;
-    sessions = j['sessions'] as int? ?? 0;
-    abandoned = j['abandoned'] as int? ?? 0;
-    ascents = j['ascents'] as int? ?? 0;
-    shoves = j['shoves'] as int? ?? 0;
-    slips = j['slips'] as int? ?? 0;
-    bestStreak = j['bestStreak'] as int? ?? 0;
-    owlTaps = j['owlTaps'] as int? ?? 0;
-    breaths = j['breaths'] as int? ?? 0;
-    nightSummits = j['nightSummits'] as int? ?? 0;
-    dawnSummits = j['dawnSummits'] as int? ?? 0;
-    cleanSummits = j['cleanSummits'] as int? ?? 0;
-    longRests = j['longRests'] as int? ?? 0;
-    (j['byLabel'] as Map<String, dynamic>? ?? {}).forEach((k, v) {
-      final m = v as Map<String, dynamic>;
-      byLabel[k] = (focus: m['f'] as int? ?? 0, mountains: m['m'] as int? ?? 0);
-    });
-    focus = Duration(seconds: j['focus'] as int? ?? 0);
-    longest = Duration(seconds: j['longest'] as int? ?? 0);
-    final f = j['first'] as int?;
+    void part(void Function() read) {
+      try {
+        read();
+      } catch (_) {
+        _broken = true;
+      }
+    }
+
+    T? of<T>(String k) {
+      final v = j[k];
+      if (v is T?) return v;
+      _broken = true;
+      return null;
+    }
+
+    int n(String k) => of<int>(k) ?? 0;
+    mountains = n('mountains');
+    sessions = n('sessions');
+    abandoned = n('abandoned');
+    ascents = n('ascents');
+    shoves = n('shoves');
+    slips = n('slips');
+    bestStreak = n('bestStreak');
+    owlTaps = n('owlTaps');
+    breaths = n('breaths');
+    nightSummits = n('nightSummits');
+    dawnSummits = n('dawnSummits');
+    cleanSummits = n('cleanSummits');
+    longRests = n('longRests');
+    for (final MapEntry(:key, :value) in (of<Map<String, dynamic>>('byLabel') ?? {}).entries) {
+      part(() {
+        final m = value as Map<String, dynamic>;
+        byLabel[key] = (focus: m['f'] as int? ?? 0, mountains: m['m'] as int? ?? 0);
+      });
+    }
+    focus = Duration(seconds: n('focus'));
+    longest = Duration(seconds: n('longest'));
+    final f = of<int>('first');
     first = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
-    (j['daily'] as Map<String, dynamic>? ?? {}).forEach((k, v) => daily[k] = v as int);
-    for (final r in j['recent'] as List<dynamic>? ?? const []) {
-      recent.add(SessionRecord.fromJson(r as Map<String, dynamic>));
+    for (final MapEntry(:key, :value) in (of<Map<String, dynamic>>('daily') ?? {}).entries) {
+      part(() {
+        DateTime.parse(key);
+        daily[key] = value as int;
+      });
+    }
+    for (final r in of<List<dynamic>>('recent') ?? const []) {
+      part(() => recent.add(SessionRecord.fromJson(r as Map<String, dynamic>)));
     }
   }
 

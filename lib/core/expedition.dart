@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -83,6 +84,9 @@ class Expedition extends ChangeNotifier {
   void togglePause() {
     final s = session;
     if (s == null) return;
+    // A phase that ended since the last tick is marked (and the summit
+    // written down) before anything else.
+    _catchUp();
     if (s.paused) {
       s.resume(now());
     } else if (s.running) {
@@ -102,7 +106,10 @@ class Expedition extends ChangeNotifier {
   void skip() {
     final s = session;
     if (s == null) return;
-    _emit(s.skip(now()));
+    // It ended by itself just now: the next one wasn't what was skipped.
+    final was = s.index;
+    _catchUp();
+    if (s.index == was && !s.finished) _emit(s.skip(now()));
     _changed();
   }
 
@@ -207,7 +214,7 @@ class Expedition extends ChangeNotifier {
   }
 
   Session _wire(Session s) {
-    s.onFocus = stats.addFocus;
+    s.onFocus = (d, at) => stats.addFocus(d, at, over: d ~/ math.max(1, s.speed));
     s.onAscent = stats.addAscent;
     s.onLongRest = stats.addLongRest;
     return s;

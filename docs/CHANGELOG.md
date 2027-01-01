@@ -151,3 +151,16 @@ Requests by number, newest last.
     whole slope. The valley's mountain keeps its shape too, the summit sits
     over its words, and home on a phone's side melts into its panel.
     Checked from 320x568 to 2200x900; `test/framing_test.dart` holds it.
+18. **0.3.3** Bugs the hub found reading the code; each shown by a test that
+    failed first. Android, countdown on: every phase end was set under one
+    number, and Android replaces an alarm that has the same number, so only
+    the last one of a session sounded. Each has its own now, and a countdown
+    removes itself as its phase ends, so there's still one. Setting alerts
+    is queued (leaving a climb while they were being set could leave some
+    behind), on-time alarms are checked each time (a restart forgot them),
+    and with alerts off the summit stays quiet too. Pause or Skip in the
+    second after a phase ends marks that end first: a summit isn't lost, a
+    rest isn't skipped along. Streaks count calendar days (24 hours back
+    missed a day after the spring clock change), and a climb over midnight
+    is shared between its days. One unreadable value in the saved stats now
+    costs only itself, and the old save is put aside.
