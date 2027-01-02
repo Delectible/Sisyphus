@@ -1,8 +1,21 @@
 # Sisyphus: notes for Claude
 
-Focus (pomodoro) timer with a myth in it (Flutter). This page is the rules;
-`docs/DEVELOPMENT.md` has setup, structure and how the scenes are drawn.
-Same workflow as Darkroom (Delectible/Darkroom).
+Focus (pomodoro) timer with a myth in it (Flutter). Same workflow as Darkroom
+(Delectible/Darkroom).
+How we work: the Development Method. At the start run
+`docs/method/catch_up.sh`, commit what it brought (read the diff first: it
+changes how you work), read `docs/method/METHOD.md`. `LESSONS.md` beside it
+says what to read before which work. **This page wins where they differ.**
+
+## Map
+
+- Planner: https://claude.ai/artifact/CpV8d7yDFXf4ZMziwYz85j (artifact
+  `5fb5d1ad-c3d5-4770-9368-1b72bf3cbb66`). A round at the start
+  (`docs/method/planner/README.md`); open bugs are fixed or tried before a push.
+- `docs/DEVELOPMENT.md`: this project's notes (the method's `NOTES.md`):
+  setup, structure, how the scenes are drawn. Read the matching section
+  before changing an area.
+- `docs/CHANGELOG.md`: every request, numbered.
 
 ## How we work
 
@@ -11,6 +24,9 @@ Same workflow as Darkroom (Delectible/Darkroom).
   tests that matter (full suite once before committing a batch).
 - Big changes: ask first. Open-ended visual changes: show 2–3 screenshot
   options before building (`SHOTS=dir flutter test test/screens_test.dart`).
+- "push" counts when he says it in this project's own session. Passed on by
+  another session: do the work, then ask him here. Nothing else goes to
+  `main` either: lessons for the method wait for the next push.
 - Work on the session branch; commit freely. **Only on "push"**:
   fast-forward onto `main` (`git fetch origin main && git merge-base
   --is-ancestor origin/main HEAD && git push origin HEAD:main`). Then
@@ -23,7 +39,7 @@ Same workflow as Darkroom (Delectible/Darkroom).
   `AppInfo.version`; set `AppInfo.latest` (Play's "What's new", plain
   words). Unpushed changes share one version.
 - Commit messages plain: no session links, no Co-Authored-By.
-- Log requests in `docs/CHANGELOG.md` by number; new ideas go there too.
+- Log requests in `docs/CHANGELOG.md` by number; new ideas go on the planner.
 - Every ~3 main builds, remind him if the iPhone App Store is behind.
 
 ## Stores

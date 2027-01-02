@@ -164,3 +164,6 @@ Requests by number, newest last.
     missed a day after the spring clock change), and a climb over midnight
     is shared between its days. One unreadable value in the saved stats now
     costs only itself, and the old save is put aside.
+19. Docs only: the shared development method (`docs/method/`, from
+    DingoDigital/dingodigital-site) with its skills: brainstorm, spar,
+    deep-dive, finish, try-out. Sisyphus's own rules win where they differ.
